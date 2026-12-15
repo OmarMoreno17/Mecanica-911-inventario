@@ -312,514 +312,352 @@
     </div>
   </div>
 
-  <script>
-    (function () {
-      'use strict';
+  <script type="module">
+    import { initializeApp } from "https://gstatic.com";
+    import {
+      getFirestore,
+      collection,
+      doc,
+      addDoc,
+      updateDoc,
+      deleteDoc,
+      onSnapshot
+    } from "https://gstatic.com";
 
-      // Clave de almacenamiento en localStorage
-      const STORAGE_KEY = 'mecanica911_inventario_v1';
+    const firebaseConfig = {
+      apiKey: "AIzaSyC9BazBzIMMtkZ-N97h9Isp8EvtrnFp_XY",
+      authDomain: "https://firebaseapp.com",
+      projectId: "mecanica-inventario",
+      storageBucket: "mecanica-inventario.firebasestorage.app",
+      messagingSenderId: "931792369690",
+      appId: "1:931792369690:web:5553ecc4e0e3c33db739a3"
+    };
 
-      // Datos iniciales de demostración (solo si es la primera visita)
-      const INITIAL_DEMO_ITEMS = [
-        { id: 'demo-1', name: 'Aceite sintético 5W-30 (Litro)', qty: 18 },
-        { id: 'demo-2', name: 'Amortiguador delantero gas', qty: 4 },
-        { id: 'demo-3', name: 'Anticongelante concentrado 50/50', qty: 9 },
-        { id: 'demo-4', name: 'Balatas delanteras cerámicas', qty: 6 },
-        { id: 'demo-5', name: 'Batería 12V 650 CCA', qty: 3 },
-        { id: 'demo-6', name: 'Bujías de iridio (Juego 4 pzas)', qty: 12 },
-        { id: 'demo-7', name: 'Filtro de aceite universal', qty: 15 },
-        { id: 'demo-8', name: 'Filtro de aire de motor', qty: 7 },
-        { id: 'demo-9', name: 'Líquido de frenos DOT 4', qty: 0 }
-      ];
+    const app = initializeApp(firebaseConfig);
+    const db = getFirestore(app);
+    const refaccionesCol = collection(db, "refacciones");
 
-      // Estado de la aplicación
-      let inventory = [];
-      let searchQuery = '';
-      let pendingModalAction = null;
+    const INITIAL_DEMO_ITEMS = [
+      { name: 'Aceite sintético 5W-30 (Litro)', qty: 18 },
+      { name: 'Amortiguador delantero gas', qty: 4 },
+      { name: 'Anticongelante concentrado 50/50', qty: 9 },
+      { name: 'Balatas delanteras cerámicas', qty: 6 },
+      { name: 'Batería 12V 650 CCA', qty: 3 },
+      { name: 'Bujías de iridio (Juego 4 pzas)', qty: 12 },
+      { name: 'Filtro de aceite universal', qty: 15 },
+      { name: 'Filtro de aire de motor', qty: 7 },
+      { name: 'Líquido de frenos DOT 4', qty: 0 }
+    ];
 
-      // Referencias al DOM
-      const form = document.getElementById('add-part-form');
-      const inputName = document.getElementById('part-name');
-      const inputQty = document.getElementById('part-qty');
-      const btnFormDec = document.getElementById('form-qty-dec');
-      const btnFormInc = document.getElementById('form-qty-inc');
-      const searchInput = document.getElementById('search-input');
-      const clearSearchBtn = document.getElementById('clear-search-btn');
-      const listContainer = document.getElementById('inventory-list');
-      const statTotalItems = document.getElementById('stat-total-items');
-      const statTotalUnits = document.getElementById('stat-total-units');
-      const filterCountBadge = document.getElementById('filter-count-badge');
-      const btnExportCsv = document.getElementById('btn-export-csv');
-      const btnResetDemo = document.getElementById('btn-reset-demo');
-      const toastContainer = document.getElementById('toast-container');
+    let inventory = [];
+    let searchQuery = '';
+    let pendingModalAction = null;
+    let isFirstLoad = true;
 
-      // Referencias Modal
-      const confirmModal = document.getElementById('confirm-modal');
-      const modalTitle = document.getElementById('modal-title');
-      const modalMessage = document.getElementById('modal-message');
-      const modalCancelBtn = document.getElementById('modal-cancel-btn');
-      const modalConfirmBtn = document.getElementById('modal-confirm-btn');
+    const form = document.getElementById('add-part-form');
+    const inputName = document.getElementById('part-name');
+    const inputQty = document.getElementById('part-qty');
+    const btnFormDec = document.getElementById('form-qty-dec');
+    const btnFormInc = document.getElementById('form-qty-inc');
+    const searchInput = document.getElementById('search-input');
+    const clearSearchBtn = document.getElementById('clear-search-btn');
+    const listContainer = document.getElementById('inventory-list');
+    const statTotalItems = document.getElementById('stat-total-items');
+    const statTotalUnits = document.getElementById('stat-total-units');
+    const filterCountBadge = document.getElementById('filter-count-badge');
+    const btnExportCsv = document.getElementById('btn-export-csv');
+    const btnResetDemo = document.getElementById('btn-reset-demo');
+    const toastContainer = document.getElementById('toast-container');
 
-      // Año actual en footer
-      document.getElementById('current-year').textContent = new Date().getFullYear();
+    const confirmModal = document.getElementById('confirm-modal');
+    const modalTitle = document.getElementById('modal-title');
+    const modalMessage = document.getElementById('modal-message');
+    const modalCancelBtn = document.getElementById('modal-cancel-btn');
+    const modalConfirmBtn = document.getElementById('modal-confirm-btn');
 
-      // Cargar datos desde localStorage
-      function loadInventory() {
-        try {
-          const raw = localStorage.getItem(STORAGE_KEY);
-          if (raw === null) {
-            inventory = [...INITIAL_DEMO_ITEMS];
-            saveInventory();
-          } else {
-            const parsed = JSON.parse(raw);
-            inventory = Array.isArray(parsed) ? parsed : [];
-          }
-        } catch (err) {
-          console.error('Error al leer localStorage:', err);
-          inventory = [...INITIAL_DEMO_ITEMS];
-        }
+    document.getElementById('current-year').textContent = new Date().getFullYear();
+
+    // Escuchar inventario en tiempo real desde Firebase
+    onSnapshot(refaccionesCol, async (snapshot) => {
+      if (snapshot.empty && isFirstLoad) {
+        isFirstLoad = false;
+        await Promise.all(INITIAL_DEMO_ITEMS.map(item => addDoc(refaccionesCol, item)));
+        return;
       }
-
-      // Guardar datos en localStorage
-      function saveInventory() {
-        try {
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(inventory));
-        } catch (err) {
-          console.error('Error al guardar en localStorage:', err);
-        }
-      }
-
-      // Generar ID único
-      function generateId() {
-        return 'ref-' + Date.now().toString(36) + '-' + Math.random().toString(36).substring(2, 7);
-      }
-
-      // Normalizar texto para comparación y ordenamiento en español
-      function normalizeText(str) {
-        return str
-          .trim()
-          .toLowerCase()
-          .normalize('NFD')
-          .replace(/[\u0300-\u036f]/g, '');
-      }
-
-      // Obtener letra inicial limpia para agrupar (A-Z o #)
-      function getInitialLetter(name) {
-        const clean = normalizeText(name);
-        if (!clean) return '#';
-        const first = clean.charAt(0).toUpperCase();
-        return /^[A-ZÑ]$/.test(first) ? first : '#';
-      }
-
-      // Ordenar alfabéticamente (A-Z) usando locale español
-      function getSortedInventory() {
-        return [...inventory].sort((a, b) =>
-          a.name.localeCompare(b.name, 'es', { sensitivity: 'base', numeric: true })
-        );
-      }
-
-      // Actualizar contadores superiores
-      function updateStats() {
-        const totalParts = inventory.length;
-        const totalUnits = inventory.reduce((sum, item) => sum + (Number(item.qty) || 0), 0);
-        statTotalItems.textContent = totalParts;
-        statTotalUnits.textContent = totalUnits;
-      }
-
-      // Mostrar notificación visual (Toast)
-      function showToast(message, type = 'orange') {
-        const toast = document.createElement('div');
-        const accentClass = type === 'black'
-          ? 'bg-[#111111] text-white border-neutral-800'
-          : 'bg-[#111111] text-white border-l-4 border-l-[#F97316] border-neutral-800';
-
-        toast.className = `pointer-events-auto px-4 py-3 rounded-xl border shadow-lg text-xs sm:text-sm font-medium flex items-center justify-between gap-3 transition-all duration-300 transform translate-y-2 opacity-0 ${accentClass}`;
-        toast.innerHTML = `
-          <span>${escapeHtml(message)}</span>
-          <span class="w-2 h-2 rounded-full bg-[#F97316] shrink-0"></span>
-        `;
-
-        toastContainer.appendChild(toast);
-
-        requestAnimationFrame(() => {
-          toast.classList.remove('translate-y-2', 'opacity-0');
-        });
-
-        setTimeout(() => {
-          toast.classList.add('opacity-0', 'translate-y-2');
-          setTimeout(() => toast.remove(), 300);
-        }, 3200);
-      }
-
-      // Escapar HTML para evitar inyección
-      function escapeHtml(text) {
-        const div = document.createElement('div');
-        div.textContent = text;
-        return div.innerHTML;
-      }
-
-      // Abrir modal de confirmación
-      function openConfirmModal(title, message, confirmLabel, onConfirm) {
-        modalTitle.textContent = title;
-        modalMessage.textContent = message;
-        modalConfirmBtn.textContent = confirmLabel;
-        pendingModalAction = onConfirm;
-        confirmModal.classList.remove('hidden');
-        confirmModal.classList.add('flex');
-      }
-
-      function closeConfirmModal() {
-        confirmModal.classList.add('hidden');
-        confirmModal.classList.remove('flex');
-        pendingModalAction = null;
-      }
-
-      modalCancelBtn.addEventListener('click', closeConfirmModal);
-      confirmModal.addEventListener('click', (e) => {
-        if (e.target === confirmModal) closeConfirmModal();
-      });
-      modalConfirmBtn.addEventListener('click', () => {
-        if (typeof pendingModalAction === 'function') {
-          pendingModalAction();
-        }
-        closeConfirmModal();
-      });
-
-      // Renderizar la lista ordenada alfabéticamente
-      function renderList() {
-        updateStats();
-
-        const sorted = getSortedInventory();
-        const normalizedQuery = normalizeText(searchQuery);
-
-        const filtered = normalizedQuery
-          ? sorted.filter(item => normalizeText(item.name).includes(normalizedQuery))
-          : sorted;
-
-        // Actualizar etiqueta de resultados
-        filterCountBadge.textContent = `${filtered.length} ${filtered.length === 1 ? 'refacción' : 'refacciones'}`;
-
-        // Estado vacío
-        if (filtered.length === 0) {
-          if (inventory.length === 0) {
-            listContainer.innerHTML = `
-              <div class="text-center py-12 px-4 border border-dashed border-[#E5E5E5] rounded-2xl bg-[#F5F5F5]/50">
-                <p class="text-sm font-bold text-[#111111]">El inventario está vacío</p>
-                <p class="text-xs text-neutral-500 mt-1">Usa el formulario de la izquierda para registrar tu primera refacción.</p>
-              </div>
-            `;
-          } else {
-            listContainer.innerHTML = `
-              <div class="text-center py-10 px-4 border border-dashed border-[#E5E5E5] rounded-2xl bg-[#F5F5F5]/50">
-                <p class="text-sm font-bold text-[#111111]">No se encontraron coincidencias</p>
-                <p class="text-xs text-neutral-500 mt-1">No hay piezas que coincidan con "<span class="font-semibold text-[#111111]">${escapeHtml(searchQuery)}</span>".</p>
-              </div>
-            `;
-          }
-          return;
-        }
-
-        // Agrupar por letra inicial (A-Z)
-        const groups = {};
-        filtered.forEach(item => {
-          const letter = getInitialLetter(item.name);
-          if (!groups[letter]) groups[letter] = [];
-          groups[letter].push(item);
-        });
-
-        const letters = Object.keys(groups).sort((a, b) => a.localeCompare(b, 'es'));
-
-        let html = '';
-
-        letters.forEach(letter => {
-          html += `
-            <div class="space-y-2">
-              <!-- Encabezado alfabético -->
-              <div class="flex items-center gap-2.5 pt-1">
-                <span class="w-6 h-6 rounded-md bg-[#111111] text-white text-xs font-extrabold flex items-center justify-center shrink-0">
-                  ${letter}
-                </span>
-                <div class="h-px flex-1 bg-[#E5E5E5]"></div>
-              </div>
-
-              <!-- Filas de refacciones de esta letra -->
-              <div class="divide-y divide-[#E5E5E5] border border-[#E5E5E5] rounded-xl overflow-hidden bg-white">
-          `;
-
-          groups[letter].forEach(item => {
-            const isOutOfStock = Number(item.qty) === 0;
-            const rowBg = isOutOfStock ? 'bg-orange-50/40' : 'bg-white hover:bg-[#F5F5F5]/60';
-
-            html += `
-              <div class="p-3 sm:px-4 sm:py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-colors ${rowBg}" data-id="${item.id}">
-                <!-- Nombre y estado -->
-                <div class="flex items-center justify-between sm:justify-start gap-2.5 min-w-0 flex-1">
-                  <span class="text-sm font-semibold text-[#111111] truncate" title="${escapeHtml(item.name)}">
-                    ${escapeHtml(item.name)}
-                  </span>
-                  ${isOutOfStock ? `
-                    <span class="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-bold uppercase tracking-wide bg-red-100 text-red-700 border border-red-200 shrink-0">
-                      Agotado
-                    </span>
-                  ` : ''}
-                </div>
-
-                <!-- Controles de cantidad + Eliminar -->
-                <div class="flex items-center justify-between sm:justify-end gap-2 shrink-0">
-                  <div class="flex items-center bg-[#F5F5F5] border border-[#E5E5E5] rounded-xl p-0.5">
-                    <button
-                      type="button"
-                      data-action="dec"
-                      data-id="${item.id}"
-                      aria-label="Restar 1 a ${escapeHtml(item.name)}"
-                      class="w-8 h-8 rounded-lg bg-white hover:bg-[#111111] hover:text-white active:scale-95 text-[#111111] font-bold text-base flex items-center justify-center shadow-2xs transition-all cursor-pointer select-none"
-                    >
-                      −
-                    </button>
-
-                    <input
-                      type="number"
-                      min="0"
-                      step="1"
-                      value="${item.qty}"
-                      data-action="input"
-                      data-id="${item.id}"
-                      aria-label="Cantidad de ${escapeHtml(item.name)}"
-                      class="w-14 h-8 bg-transparent text-center text-sm font-extrabold ${isOutOfStock ? 'text-red-600' : 'text-[#111111]'} focus:outline-none focus:bg-white focus:rounded-lg focus:ring-2 focus:ring-[#F97316]"
-                    />
-
-                    <button
-                      type="button"
-                      data-action="inc"
-                      data-id="${item.id}"
-                      aria-label="Sumar 1 a ${escapeHtml(item.name)}"
-                      class="w-8 h-8 rounded-lg bg-white hover:bg-[#F97316] hover:text-white active:scale-95 text-[#111111] font-bold text-base flex items-center justify-center shadow-2xs transition-all cursor-pointer select-none"
-                    >
-                      +
-                    </button>
-                  </div>
-
-                  <!-- Botón discreto de eliminar -->
-                  <button
-                    type="button"
-                    data-action="delete"
-                    data-id="${item.id}"
-                    aria-label="Eliminar ${escapeHtml(item.name)}"
-                    title="Eliminar refacción"
-                    class="w-9 h-9 rounded-xl text-neutral-400 hover:text-red-600 hover:bg-red-50 flex items-center justify-center transition-colors cursor-pointer"
-                  >
-                    <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                      <polyline points="3 6 5 6 21 6"></polyline>
-                      <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
-                    </svg>
-                  </button>
-                </div>
-              </div>
-            `;
-          });
-
-          html += `
-              </div>
-            </div>
-          `;
-        });
-
-        listContainer.innerHTML = html;
-      }
-
-      // Modificar cantidad de un artículo
-      function updateItemQuantity(id, newQty) {
-        const sanitized = Math.max(0, Math.floor(Number(newQty) || 0));
-        const index = inventory.findIndex(item => item.id === id);
-        if (index !== -1) {
-          inventory[index].qty = sanitized;
-          saveInventory();
-          renderList();
-        }
-      }
-
-      // Eliminar un artículo
-      function deleteItem(id) {
-        const item = inventory.find(i => i.id === id);
-        if (!item) return;
-
-        openConfirmModal(
-          'Eliminar refacción',
-          `¿Deseas eliminar "${item.name}" del inventario de Mecánica 911?`,
-          'Eliminar',
-          () => {
-            inventory = inventory.filter(i => i.id !== id);
-            saveInventory();
-            renderList();
-            showToast(`Eliminado: ${item.name}`, 'black');
-          }
-        );
-      }
-
-      // Controles +/- en el formulario de alta
-      btnFormDec.addEventListener('click', () => {
-        const current = parseInt(inputQty.value, 10) || 0;
-        inputQty.value = Math.max(0, current - 1);
-      });
-
-      btnFormInc.addEventListener('click', () => {
-        const current = parseInt(inputQty.value, 10) || 0;
-        inputQty.value = current + 1;
-      });
-
-      // Envío del formulario para agregar o sumar refacción
-      form.addEventListener('submit', (e) => {
-        e.preventDefault();
-
-        const rawName = inputName.value.trim();
-        if (!rawName) {
-          inputName.focus();
-          showToast('Escribe el nombre de la refacción.');
-          return;
-        }
-
-        const parsedQty = Math.max(0, Math.floor(Number(inputQty.value) || 0));
-        const normalizedNew = normalizeText(rawName);
-
-        // Verificar si ya existe (insensible a mayúsculas/acentos)
-        const existingIndex = inventory.findIndex(
-          item => normalizeText(item.name) === normalizedNew
-        );
-
-        if (existingIndex !== -1) {
-          const existingItem = inventory[existingIndex];
-          existingItem.qty = Number(existingItem.qty) + parsedQty;
-          saveInventory();
-          renderList();
-          showToast(`Se sumaron +${parsedQty} a "${existingItem.name}" (Total: ${existingItem.qty})`);
-        } else {
-          // Capitalizar primera letra manteniendo el resto intacto
-          const formattedName = rawName.charAt(0).toUpperCase() + rawName.slice(1);
-          inventory.push({
-            id: generateId(),
-            name: formattedName,
-            qty: parsedQty
-          });
-          saveInventory();
-          renderList();
-          showToast(`Refacción registrada: ${formattedName} (${parsedQty})`);
-        }
-
-        // Limpiar formulario y enfocar nombre
-        inputName.value = '';
-        inputQty.value = '1';
-        inputName.focus();
-      });
-
-      // Delegación de eventos en la lista (botones -, +, eliminar e input directo)
-      listContainer.addEventListener('click', (e) => {
-        const btn = e.target.closest('button[data-action]');
-        if (!btn) return;
-
-        const action = btn.dataset.action;
-        const id = btn.dataset.id;
-        const item = inventory.find(i => i.id === id);
-        if (!item) return;
-
-        if (action === 'inc') {
-          updateItemQuantity(id, Number(item.qty) + 1);
-        } else if (action === 'dec') {
-          updateItemQuantity(id, Math.max(0, Number(item.qty) - 1));
-        } else if (action === 'delete') {
-          deleteItem(id);
-        }
-      });
-
-      // Edición directa en el campo numérico de la fila
-      listContainer.addEventListener('change', (e) => {
-        const input = e.target.closest('input[data-action="input"]');
-        if (!input) return;
-
-        const id = input.dataset.id;
-        updateItemQuantity(id, input.value);
-      });
-
-      // Permitir confirmar con Enter dentro del input numérico de la fila
-      listContainer.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter' && e.target.matches('input[data-action="input"]')) {
-          e.preventDefault();
-          e.target.blur();
-        }
-      });
-
-      // Búsqueda en tiempo real
-      searchInput.addEventListener('input', (e) => {
-        searchQuery = e.target.value;
-        if (searchQuery.length > 0) {
-          clearSearchBtn.classList.remove('hidden');
-        } else {
-          clearSearchBtn.classList.add('hidden');
-        }
-        renderList();
-      });
-
-      clearSearchBtn.addEventListener('click', () => {
-        searchQuery = '';
-        searchInput.value = '';
-        clearSearchBtn.classList.add('hidden');
-        searchInput.focus();
-        renderList();
-      });
-
-      // Exportar inventario a CSV
-      btnExportCsv.addEventListener('click', () => {
-        const sorted = getSortedInventory();
-        if (sorted.length === 0) {
-          showToast('No hay refacciones para exportar.');
-          return;
-        }
-
-        const headers = ['Refaccion', 'Cantidad', 'Estado'];
-        const rows = sorted.map(item => {
-          const safeName = `"${item.name.replace(/"/g, '""')}"`;
-          const status = Number(item.qty) === 0 ? 'Agotado' : 'Disponible';
-          return `${safeName},${item.qty},${status}`;
-        });
-
-        // BOM UTF-8 para correcta visualización de acentos en Excel
-        const csvContent = '\uFEFF' + [headers.join(','), ...rows].join('\n');
-        const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-        const url = URL.createObjectURL(blob);
-
-        const link = document.createElement('a');
-        const dateStr = new Date().toISOString().slice(0, 10);
-        link.href = url;
-        link.setAttribute('download', `inventario-mecanica-911-${dateStr}.csv`);
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
-        URL.revokeObjectURL(url);
-
-        showToast('Archivo CSV descargado correctamente.');
-      });
-
-      // Reiniciar inventario a datos de ejemplo
-      btnResetDemo.addEventListener('click', () => {
-        openConfirmModal(
-          'Reiniciar inventario',
-          'Se reemplazarán los datos actuales por la lista inicial de ejemplo. ¿Deseas continuar?',
-          'Reiniciar',
-          () => {
-            inventory = [...INITIAL_DEMO_ITEMS];
-            saveInventory();
-            searchQuery = '';
-            searchInput.value = '';
-            clearSearchBtn.classList.add('hidden');
-            renderList();
-            showToast('Inventario restaurado a valores iniciales.');
-          }
-        );
-      });
-
-      // Inicialización
-      loadInventory();
+      isFirstLoad = false;
+      inventory = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
       renderList();
-    })();
+    }, (err) => {
+      console.error('Error al conectar con Firebase:', err);
+      showToast('Error de conexión con la nube.', 'black');
+    });
+
+    function normalizeText(str) {
+      return str.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    }
+
+    function getInitialLetter(name) {
+      const clean = normalizeText(name);
+      if (!clean) return '#';
+      const first = clean.charAt(0).toUpperCase();
+      return /^[A-ZÑ]$/.test(first) ? first : '#';
+    }
+
+    function getSortedInventory() {
+      return [...inventory].sort((a, b) =>
+        a.name.localeCompare(b.name, 'es', { sensitivity: 'base', numeric: true })
+      );
+    }
+
+    function updateStats() {
+      statTotalItems.textContent = inventory.length;
+      statTotalUnits.textContent = inventory.reduce((sum, item) => sum + (Number(item.qty) || 0), 0);
+    }
+
+    function showToast(message, type = 'orange') {
+      const toast = document.createElement('div');
+      const accentClass = type === 'black'
+        ? 'bg-[#111111] text-white border-neutral-800'
+        : 'bg-[#111111] text-white border-l-4 border-l-[#F97316] border-neutral-800';
+
+      toast.className = 'pointer-events-auto px-4 py-3 rounded-xl border shadow-lg text-xs sm:text-sm font-medium flex items-center justify-between gap-3 transition-all duration-300 transform translate-y-2 opacity-0 ' + accentClass;
+      toast.innerHTML = '<span>' + escapeHtml(message) + '</span><span class="w-2 h-2 rounded-full bg-[#F97316] shrink-0"></span>';
+
+      toastContainer.appendChild(toast);
+      requestAnimationFrame(() => toast.classList.remove('translate-y-2', 'opacity-0'));
+      setTimeout(() => {
+        toast.classList.add('opacity-0', 'translate-y-2');
+        setTimeout(() => toast.remove(), 300);
+      }, 3200);
+    }
+
+    function escapeHtml(text) {
+      const div = document.createElement('div');
+      div.textContent = text;
+      return div.innerHTML;
+    }
+
+    function openConfirmModal(title, message, confirmLabel, onConfirm) {
+      modalTitle.textContent = title;
+      modalMessage.textContent = message;
+      modalConfirmBtn.textContent = confirmLabel;
+      pendingModalAction = onConfirm;
+      confirmModal.classList.remove('hidden');
+      confirmModal.classList.add('flex');
+    }
+
+    function closeConfirmModal() {
+      confirmModal.classList.add('hidden');
+      confirmModal.classList.remove('flex');
+      pendingModalAction = null;
+    }
+
+    modalCancelBtn.addEventListener('click', closeConfirmModal);
+    confirmModal.addEventListener('click', (e) => {
+      if (e.target === confirmModal) closeConfirmModal();
+    });
+    modalConfirmBtn.addEventListener('click', async () => {
+      if (typeof pendingModalAction === 'function') await pendingModalAction();
+      closeConfirmModal();
+    });
+    function renderList() {
+      updateStats();
+      const sorted = getSortedInventory();
+      const normalizedQuery = normalizeText(searchQuery);
+      const filtered = normalizedQuery
+        ? sorted.filter(item => normalizeText(item.name).includes(normalizedQuery))
+        : sorted;
+
+      filterCountBadge.textContent = filtered.length + (filtered.length === 1 ? ' refacción' : ' refacciones');
+
+      if (filtered.length === 0) {
+        if (inventory.length === 0) {
+          listContainer.innerHTML = '<div class="text-center py-12 px-4 border border-dashed border-[#E5E5E5] rounded-2xl bg-[#F5F5F5]/50"><p class="text-sm font-bold text-[#111111]">El inventario está vacío</p><p class="text-xs text-neutral-500 mt-1">Usa el formulario de la izquierda para registrar tu primera refacción.</p></div>';
+        } else {
+          listContainer.innerHTML = '<div class="text-center py-10 px-4 border border-dashed border-[#E5E5E5] rounded-2xl bg-[#F5F5F5]/50"><p class="text-sm font-bold text-[#111111]">No se encontraron coincidencias</p><p class="text-xs text-neutral-500 mt-1">No hay piezas que coincidan con "<span class="font-semibold text-[#111111]">' + escapeHtml(searchQuery) + '</span>".</p></div>';
+        }
+        return;
+      }
+
+      const groups = {};
+      filtered.forEach(item => {
+        const letter = getInitialLetter(item.name);
+        if (!groups[letter]) groups[letter] = [];
+        groups[letter].push(item);
+      });
+
+      const letters = Object.keys(groups).sort((a, b) => a.localeCompare(b, 'es'));
+      let html = '';
+
+      letters.forEach(letter => {
+        html += '<div class="space-y-2"><div class="flex items-center gap-2.5 pt-1"><span class="w-6 h-6 rounded-md bg-[#111111] text-white text-xs font-extrabold flex items-center justify-center shrink-0">' + letter + '</span><div class="h-px flex-1 bg-[#E5E5E5]"></div></div><div class="divide-y divide-[#E5E5E5] border border-[#E5E5E5] rounded-xl overflow-hidden bg-white">';
+
+        groups[letter].forEach(item => {
+          const isOutOfStock = Number(item.qty) === 0;
+          const rowBg = isOutOfStock ? 'bg-orange-50/40' : 'bg-white hover:bg-[#F5F5F5]/60';
+          const badgeHtml = isOutOfStock ? '<span class="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-bold uppercase tracking-wide bg-red-100 text-red-700 border border-red-200 shrink-0">Agotado</span>' : '';
+          const qtyColor = isOutOfStock ? 'text-red-600' : 'text-[#111111]';
+
+          html += '<div class="p-3 sm:px-4 sm:py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-colors ' + rowBg + '" data-id="' + item.id + '">' +
+            '<div class="flex items-center justify-between sm:justify-start gap-2.5 min-w-0 flex-1">' +
+              '<span class="text-sm font-semibold text-[#111111] truncate" title="' + escapeHtml(item.name) + '">' + escapeHtml(item.name) + '</span>' +
+              badgeHtml +
+            '</div>' +
+            '<div class="flex items-center justify-between sm:justify-end gap-2 shrink-0">' +
+              '<div class="flex items-center bg-[#F5F5F5] border border-[#E5E5E5] rounded-xl p-0.5">' +
+                '<button type="button" data-action="dec" data-id="' + item.id + '" class="w-8 h-8 rounded-lg bg-white hover:bg-[#111111] hover:text-white active:scale-95 text-[#111111] font-bold text-base flex items-center justify-center shadow-2xs transition-all cursor-pointer select-none">−</button>' +
+                '<input type="number" min="0" step="1" value="' + item.qty + '" data-action="input" data-id="' + item.id + '" class="w-14 h-8 bg-transparent text-center text-sm font-extrabold ' + qtyColor + ' focus:outline-none focus:bg-white focus:rounded-lg focus:ring-2 focus:ring-[#F97316]" />' +
+                '<button type="button" data-action="inc" data-id="' + item.id + '" class="w-8 h-8 rounded-lg bg-white hover:bg-[#F97316] hover:text-white active:scale-95 text-[#111111] font-bold text-base flex items-center justify-center shadow-2xs transition-all cursor-pointer select-none">+</button>' +
+              '</div>' +
+              '<button type="button" data-action="delete" data-id="' + item.id + '" title="Eliminar refacción" class="w-9 h-9 rounded-xl text-neutral-400 hover:text-red-600 hover:bg-red-50 flex items-center justify-center transition-colors cursor-pointer">' +
+                '<svg xmlns="http://w3.org" class="w-4 h-4 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>' +
+              '</button>' +
+            '</div>' +
+          '</div>';
+        });
+
+        html += '</div></div>';
+      });
+
+      listContainer.innerHTML = html;
+    }
+
+    async function updateItemQuantity(id, newQty) {
+      const sanitized = Math.max(0, Math.floor(Number(newQty) || 0));
+      await updateDoc(doc(db, 'refacciones', id), { qty: sanitized });
+    }
+
+    function deleteItem(id) {
+      const item = inventory.find(i => i.id === id);
+      if (!item) return;
+      openConfirmModal(
+        'Eliminar refacción',
+        '¿Deseas eliminar "' + item.name + '" del inventario de Mecánica?',
+        'Eliminar',
+        async () => {
+          await deleteDoc(doc(db, 'refacciones', id));
+          showToast('Eliminado: ' + item.name, 'black');
+        }
+      );
+    }
+
+    btnFormDec.addEventListener('click', () => {
+      inputQty.value = Math.max(0, (parseInt(inputQty.value, 10) || 0) - 1);
+    });
+
+    btnFormInc.addEventListener('click', () => {
+      inputQty.value = (parseInt(inputQty.value, 10) || 0) + 1;
+    });
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const rawName = inputName.value.trim();
+      if (!rawName) {
+        inputName.focus();
+        showToast('Escribe el nombre de la refacción.');
+        return;
+      }
+
+      const parsedQty = Math.max(0, Math.floor(Number(inputQty.value) || 0));
+      const normalizedNew = normalizeText(rawName);
+      const existingItem = inventory.find(item => normalizeText(item.name) === normalizedNew);
+
+      inputName.value = '';
+      inputQty.value = '1';
+      inputName.focus();
+
+      if (existingItem) {
+        const total = Number(existingItem.qty) + parsedQty;
+        await updateDoc(doc(db, 'refacciones', existingItem.id), { qty: total });
+        showToast('Se sumaron +' + parsedQty + ' a "' + existingItem.name + '" (Total: ' + total + ')');
+      } else {
+        const formattedName = rawName.charAt(0).toUpperCase() + rawName.slice(1);
+        await addDoc(refaccionesCol, { name: formattedName, qty: parsedQty });
+        showToast('Refacción registrada: ' + formattedName + ' (' + parsedQty + ')');
+      }
+    });
+
+    listContainer.addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-action]');
+      if (!btn) return;
+      const action = btn.dataset.action;
+      const id = btn.dataset.id;
+      const item = inventory.find(i => i.id === id);
+      if (!item) return;
+
+      if (action === 'inc') updateItemQuantity(id, Number(item.qty) + 1);
+      else if (action === 'dec') updateItemQuantity(id, Math.max(0, Number(item.qty) - 1));
+      else if (action === 'delete') deleteItem(id);
+    });
+
+    listContainer.addEventListener('change', (e) => {
+      const input = e.target.closest('input[data-action="input"]');
+      if (!input) return;
+      updateItemQuantity(input.dataset.id, input.value);
+    });
+
+    listContainer.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && e.target.matches('input[data-action="input"]')) {
+        e.preventDefault();
+        e.target.blur();
+      }
+    });
+
+    searchInput.addEventListener('input', (e) => {
+      searchQuery = e.target.value;
+      clearSearchBtn.classList.toggle('hidden', searchQuery.length === 0);
+      renderList();
+    });
+
+    clearSearchBtn.addEventListener('click', () => {
+      searchQuery = '';
+      searchInput.value = '';
+      clearSearchBtn.classList.add('hidden');
+      searchInput.focus();
+      renderList();
+    });
+
+    btnExportCsv.addEventListener('click', () => {
+      const sorted = getSortedInventory();
+      if (sorted.length === 0) {
+        showToast('No hay refacciones para exportar.');
+        return;
+      }
+      const headers = ['Refaccion', 'Cantidad', 'Estado'];
+      const rows = sorted.map(item => {
+        const safeName = '"' + item.name.replace(/"/g, '""') + '"';
+        const status = Number(item.qty) === 0 ? 'Agotado' : 'Disponible';
+        return safeName + ',' + item.qty + ',' + status;
+      });
+      const csvContent = '\uFEFF' + [headers.join(','), ...rows].join('\n');
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      const dateStr = new Date().toISOString().slice(0, 10);
+      link.href = url;
+      link.setAttribute('download', 'inventario-mecanica-' + dateStr + '.csv');
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+      showToast('Archivo CSV descargado correctamente.');
+    });
+
+    btnResetDemo.addEventListener('click', () => {
+      openConfirmModal(
+        'Reiniciar inventario',
+        'Se reemplazarán los datos actuales por la lista inicial de ejemplo. ¿Deseas continuar?',
+        'Reiniciar',
+        async () => {
+          await Promise.all(inventory.map(item => deleteDoc(doc(db, 'refacciones', item.id))));
+          await Promise.all(INITIAL_DEMO_ITEMS.map(item => addDoc(refaccionesCol, item)));
+          searchQuery = '';
+          searchInput.value = '';
+          clearSearchBtn.classList.add('hidden');
+          showToast('Inventario restaurado a valores iniciales.');
+        }
+      );
+    });
   </script>
 </body>
 </html>
