@@ -4,964 +4,365 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Mecánica 911 — Control de Inventario de Refacciones</title>
-  <!-- Tailwind CSS -->
-  <script src="https://cdn.tailwindcss.com"></script>
-  <!-- Fuente Inter -->
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
-
+  <script src="https://tailwindcss.com"></script>
+  <link rel="preconnect" href="https://googleapis.com" />
+  <link rel="preconnect" href="https://gstatic.com" crossorigin />
+  <link href="https://googleapis.com" rel="stylesheet" />
   <script>
     tailwind.config = {
       theme: {
         extend: {
-          fontFamily: {
-            sans: ['Inter', 'system-ui', 'sans-serif'],
-          },
-          colors: {
-            brand: {
-              orange: '#F97316',
-              orangeHover: '#EA580C',
-              black: '#111111',
-              charcoal: '#1A1A1A',
-              light: '#F5F5F5',
-              border: '#E5E5E5',
-            }
-          }
+          fontFamily: { sans: ['Inter', 'sans-serif'] },
+          colors: { brand: { orange: '#f97316', dark: '#111827' } }
         }
       }
     }
   </script>
-
-  <style>
-    /* Ocultar flechas nativas de inputs numéricos para mantener estética minimalista */
-    input[type="number"]::-webkit-inner-spin-button,
-    input[type="number"]::-webkit-outer-spin-button {
-      -webkit-appearance: none;
-      margin: 0;
-    }
-    input[type="number"] {
-      -moz-appearance: textfield;
-    }
-
-    /* Barra de desplazamiento sutil */
-    ::-webkit-scrollbar {
-      width: 6px;
-      height: 6px;
-    }
-    ::-webkit-scrollbar-track {
-      background: #F5F5F5;
-    }
-    ::-webkit-scrollbar-thumb {
-      background: #D4D4D4;
-      border-radius: 9999px;
-    }
-    ::-webkit-scrollbar-thumb:hover {
-      background: #F97316;
-    }
-  </style>
 </head>
-<body class="bg-[#F5F5F5] text-[#111111] font-sans antialiased min-h-screen flex flex-col selection:bg-[#F97316] selection:text-white">
+<body class="bg-gray-100 text-gray-900 font-sans min-h-screen flex flex-col">
 
-  <!-- HEADER SUPERIOR EN NEGRO -->
-  <header class="bg-[#111111] text-white border-b-4 border-[#F97316] sticky top-0 z-30 shadow-sm">
-    <div class="max-w-6xl mx-auto px-4 sm:px-6 py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-      <!-- Identidad de Marca -->
+  <!-- Header -->
+  <header class="bg-neutral-950 text-white border-b-4 border-orange-500 shadow-lg">
+    <div class="max-w-6xl mx-auto px-4 py-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
       <div class="flex items-center gap-3.5">
-        <div class="w-11 h-11 rounded-xl bg-[#F97316] flex items-center justify-center shrink-0 shadow-inner">
-          <!-- Icono de llave inglesa minimalista -->
-          <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>
+        <div class="bg-orange-500 p-3 rounded-xl shadow-md">
+          <svg class="w-7 h-7 text-white" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>
           </svg>
         </div>
         <div>
-          <div class="flex items-center gap-2">
-            <h1 class="text-xl sm:text-2xl font-black tracking-tight uppercase leading-none">
-              MECÁNICA <span class="text-[#F97316]">911</span>
-            </h1>
+          <h1 class="text-2xl sm:text-3xl font-black tracking-tight">MECÁNICA <span class="text-orange-500">911</span></h1>
+          <p class="text-gray-400 text-sm">Control de Inventario de Refacciones</p>
+          <div class="flex items-center gap-2 mt-1">
+            <span id="status-dot" class="w-2.5 h-2.5 rounded-full bg-yellow-400 animate-pulse"></span>
+            <span id="status-text" class="text-xs text-gray-300">Conectando a la nube...</span>
           </div>
-          <p class="text-xs sm:text-sm text-neutral-400 font-medium mt-1">
-            Control de Inventario de Refacciones
-          </p>
-          <p id="sync-status" class="text-[11px] text-neutral-400 font-medium mt-1 flex items-center gap-1.5" aria-live="polite">
-            <span id="sync-dot" class="w-1.5 h-1.5 rounded-full bg-neutral-500"></span>
-            <span id="sync-text">Conectando…</span>
-          </p>
         </div>
       </div>
 
-      <!-- Resumen Rápido (KPIs) -->
-      <div class="flex items-center gap-3 self-start sm:self-auto">
-        <div class="bg-[#1A1A1A] border border-neutral-800 rounded-xl px-3.5 py-2 flex items-center gap-3">
-          <div>
-            <span class="block text-[11px] uppercase tracking-wider text-neutral-400 font-semibold">Refacciones</span>
-            <span id="stat-total-items" class="text-lg sm:text-xl font-extrabold text-white leading-tight">0</span>
-          </div>
-          <div class="h-7 w-px bg-neutral-800"></div>
-          <div>
-            <span class="block text-[11px] uppercase tracking-wider text-neutral-400 font-semibold">Piezas en Stock</span>
-            <span id="stat-total-units" class="text-lg sm:text-xl font-extrabold text-[#F97316] leading-tight">0</span>
-          </div>
+      <!-- Contadores -->
+      <div class="flex gap-3 w-full sm:w-auto">
+        <div class="bg-neutral-900 border border-neutral-800 rounded-xl px-4 py-2.5 flex-1 sm:flex-initial text-center min-w-[115px]">
+          <p class="text-[11px] font-bold uppercase tracking-wider text-gray-400">Refacciones</p>
+          <p id="total-items" class="text-2xl font-extrabold text-white mt-0.5">0</p>
+        </div>
+        <div class="bg-neutral-900 border border-neutral-800 rounded-xl px-4 py-2.5 flex-1 sm:flex-initial text-center min-w-[130px]">
+          <p class="text-[11px] font-bold uppercase tracking-wider text-gray-400">Piezas en Stock</p>
+          <p id="total-stock" class="text-2xl font-extrabold text-orange-500 mt-0.5">0</p>
         </div>
       </div>
     </div>
   </header>
 
-  <!-- CONTENIDO PRINCIPAL -->
-  <main class="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8">
-    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+  <!-- Contenido Principal -->
+  <main class="max-w-6xl w-full mx-auto px-4 py-8 flex-1 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
 
-      <!-- COLUMNA IZQUIERDA: AGREGAR NUEVA REFACCIÓN -->
-      <section class="lg:col-span-5 bg-white border border-[#E5E5E5] rounded-2xl p-5 sm:p-6 shadow-xs lg:sticky lg:top-24">
-        <div class="flex items-center justify-between border-b border-[#E5E5E5] pb-4 mb-5">
-          <div>
-            <h2 class="text-base sm:text-lg font-bold text-[#111111] flex items-center gap-2">
-              <span class="w-2 h-2 rounded-full bg-[#F97316]"></span>
-              Agregar Nueva Refacción
-            </h2>
-            <p class="text-xs text-neutral-500 mt-0.5">Registra una pieza o suma stock a una existente.</p>
+    <!-- Panel Izquierdo -->
+    <section class="lg:col-span-5 bg-white rounded-2xl shadow-sm border border-gray-200 p-6">
+      <div class="flex items-center gap-2 mb-1">
+        <span class="w-2.5 h-2.5 rounded-full bg-orange-500"></span>
+        <h2 class="text-lg font-bold text-gray-900">Agregar Nueva Refacción</h2>
+      </div>
+      <p class="text-sm text-gray-500 mb-5">Registra una pieza o suma stock a una existente.</p>
+
+      <form id="add-form" class="space-y-4">
+        <div>
+          <label for="part-name" class="block text-xs font-bold uppercase tracking-wider text-gray-600 mb-1.5">Nombre de la pieza o producto</label>
+          <input id="part-name" type="text" required placeholder="Ej. Filtro de aceite, Balatas delanteras..."
+            class="w-full px-3.5 py-2.5 rounded-xl border border-gray-300 focus:border-orange-500 focus:ring-2 focus:ring-orange-200 outline-none text-sm transition" />
+        </div>
+
+        <div>
+          <label for="part-qty" class="block text-xs font-bold uppercase tracking-wider text-gray-600 mb-1.5">Cantidad inicial</label>
+          <div class="flex items-center border border-gray-300 rounded-xl overflow-hidden">
+            <button type="button" id="dec-qty" class="px-4 py-2.5 bg-gray-50 hover:bg-gray-100 text-gray-700 font-bold text-lg transition">−</button>
+            <input id="part-qty" type="number" min="1" value="1" required
+              class="w-full text-center font-bold text-gray-900 py-2.5 outline-none text-base" />
+            <button type="button" id="inc-qty" class="px-4 py-2.5 bg-gray-50 hover:bg-gray-100 text-gray-700 font-bold text-lg transition">+</button>
           </div>
         </div>
 
-        <form id="add-part-form" class="space-y-4" novalidate>
-          <!-- Nombre de la pieza -->
-          <div>
-            <label for="part-name" class="block text-xs font-bold uppercase tracking-wider text-[#111111] mb-1.5">
-              Nombre de la pieza o producto
-            </label>
-            <input
-              type="text"
-              id="part-name"
-              placeholder="Ej. Filtro de aceite, Balatas delanteras..."
-              autocomplete="off"
-              required
-              class="w-full px-3.5 py-2.5 bg-[#F5F5F5] border border-[#E5E5E5] rounded-xl text-sm font-medium text-[#111111] placeholder-neutral-400 focus:outline-none focus:bg-white focus:border-[#F97316] focus:ring-2 focus:ring-[#F97316]/20 transition-all"
-            />
+        <button type="submit"
+          class="w-full bg-orange-500 hover:bg-orange-600 active:scale-[0.99] text-white font-bold py-3 px-4 rounded-xl shadow-sm transition cursor-pointer">
+          + Registrar Refacción
+        </button>
+      </form>
+
+      <div class="mt-6 pt-5 border-t border-gray-100 flex items-center justify-between text-xs font-semibold">
+        <button id="export-csv" type="button" class="text-gray-600 hover:text-orange-600 flex items-center gap-1.5 transition cursor-pointer">
+          <span>📥</span> Exportar CSV
+        </button>
+        <button id="clear-all" type="button" class="text-red-500 hover:text-red-700 flex items-center gap-1.5 transition cursor-pointer">
+          <span>🗑️</span> Reiniciar lista
+        </button>
+      </div>
+    </section>
+
+    <!-- Panel Derecho -->
+    <section class="lg:col-span-7 bg-white rounded-2xl shadow-sm border border-gray-200 p-6">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+        <div>
+          <div class="flex items-center gap-2">
+            <span class="w-2.5 h-2.5 rounded-full bg-neutral-900"></span>
+            <h2 class="text-lg font-bold text-gray-900">Inventario Ordenado (A–Z)</h2>
           </div>
-
-          <!-- Cantidad inicial -->
-          <div>
-            <label for="part-qty" class="block text-xs font-bold uppercase tracking-wider text-[#111111] mb-1.5">
-              Cantidad inicial
-            </label>
-            <div class="flex items-center gap-2">
-              <button
-                type="button"
-                id="form-qty-dec"
-                aria-label="Disminuir cantidad inicial"
-                class="w-11 h-11 rounded-xl bg-[#F5F5F5] hover:bg-[#E5E5E5] active:scale-95 border border-[#E5E5E5] text-[#111111] font-bold text-lg flex items-center justify-center transition-all select-none"
-              >
-                −
-              </button>
-              <input
-                type="number"
-                id="part-qty"
-                value="1"
-                min="0"
-                step="1"
-                required
-                class="flex-1 h-11 px-3 bg-[#F5F5F5] border border-[#E5E5E5] rounded-xl text-center text-base font-bold text-[#111111] focus:outline-none focus:bg-white focus:border-[#F97316] focus:ring-2 focus:ring-[#F97316]/20 transition-all"
-              />
-              <button
-                type="button"
-                id="form-qty-inc"
-                aria-label="Aumentar cantidad inicial"
-                class="w-11 h-11 rounded-xl bg-[#F5F5F5] hover:bg-[#E5E5E5] active:scale-95 border border-[#E5E5E5] text-[#111111] font-bold text-lg flex items-center justify-center transition-all select-none"
-              >
-                +
-              </button>
-            </div>
-          </div>
-
-          <!-- Botón principal -->
-          <div class="pt-2">
-            <button
-              type="submit"
-              class="w-full py-3 px-4 bg-[#F97316] hover:bg-[#EA580C] active:scale-[0.99] text-white font-bold text-sm rounded-xl shadow-sm flex items-center justify-center gap-2 transition-all cursor-pointer"
-            >
-              <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-                <line x1="12" y1="5" x2="12" y2="19"></line>
-                <line x1="5" y1="12" x2="19" y2="12"></line>
-              </svg>
-              Registrar Refacción
-            </button>
-          </div>
-        </form>
-
-        <!-- Herramientas discretas de datos -->
-        <div class="mt-6 pt-4 border-t border-[#E5E5E5] flex flex-wrap items-center justify-between gap-2 text-xs">
-          <button
-            type="button"
-            id="btn-export-csv"
-            class="inline-flex items-center gap-1.5 text-neutral-600 hover:text-[#111111] font-semibold px-2.5 py-1.5 rounded-lg hover:bg-[#F5F5F5] transition-colors cursor-pointer"
-            title="Descargar inventario en formato CSV (Excel)"
-          >
-            <svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5 text-[#F97316]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-              <polyline points="7 10 12 15 17 10"></polyline>
-              <line x1="12" y1="15" x2="12" y2="3"></line>
-            </svg>
-            Exportar CSV
-          </button>
-
-          <button
-            type="button"
-            id="btn-reset-demo"
-            class="inline-flex items-center gap-1.5 text-neutral-500 hover:text-red-600 font-medium px-2.5 py-1.5 rounded-lg hover:bg-red-50 transition-colors cursor-pointer"
-            title="Restaurar valores de ejemplo"
-          >
-            <svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path>
-              <path d="M3 3v5h5"></path>
-            </svg>
-            Reiniciar lista
-          </button>
+          <p class="text-sm text-gray-500">Ajusta las existencias directamente desde la lista.</p>
         </div>
-      </section>
+        <span id="results-count" class="text-xs font-semibold bg-gray-100 text-gray-600 px-3 py-1 rounded-full self-start sm:self-center">
+          0 resultados
+        </span>
+      </div>
 
-      <!-- COLUMNA DERECHA: INVENTARIO ORDENADO ALFABÉTICAMENTE (A-Z) -->
-      <section class="lg:col-span-7 bg-white border border-[#E5E5E5] rounded-2xl p-5 sm:p-6 shadow-xs">
-        <!-- Encabezado y Buscador -->
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#E5E5E5] pb-4 mb-4">
-          <div>
-            <h2 class="text-base sm:text-lg font-bold text-[#111111] flex items-center gap-2">
-              <span class="w-2 h-2 rounded-full bg-[#111111]"></span>
-              Inventario Ordenado (A–Z)
-            </h2>
-            <p class="text-xs text-neutral-500 mt-0.5">Ajusta las existencias directamente desde la lista.</p>
-          </div>
-          <span id="filter-count-badge" class="self-start sm:self-auto text-xs font-semibold bg-[#F5F5F5] text-neutral-600 border border-[#E5E5E5] px-2.5 py-1 rounded-lg">
-            0 resultados
-          </span>
-        </div>
+      <!-- Buscador -->
+      <div class="relative mb-4">
+        <input id="search-input" type="text" placeholder="Buscar refacción por nombre..."
+          class="w-full pl-9 pr-4 py-2.5 rounded-xl border border-gray-200 bg-gray-50 focus:bg-white focus:border-orange-500 focus:ring-2 focus:ring-orange-200 outline-none text-sm transition" />
+        <span class="absolute left-3 top-2.5 text-gray-400 text-sm">🔍</span>
+      </div>
 
-        <!-- Barra de búsqueda en tiempo real -->
-        <div class="relative mb-5">
-          <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none">
-            <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 text-neutral-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-              <circle cx="11" cy="11" r="8"></circle>
-              <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
-            </svg>
-          </div>
-          <input
-            type="text"
-            id="search-input"
-            placeholder="Buscar refacción por nombre..."
-            autocomplete="off"
-            class="w-full pl-10 pr-10 py-2.5 bg-[#F5F5F5] border border-[#E5E5E5] rounded-xl text-sm font-medium text-[#111111] placeholder-neutral-400 focus:outline-none focus:bg-white focus:border-[#F97316] focus:ring-2 focus:ring-[#F97316]/20 transition-all"
-          />
-          <button
-            type="button"
-            id="clear-search-btn"
-            aria-label="Limpiar búsqueda"
-            class="hidden absolute inset-y-0 right-0 pr-3 flex items-center text-neutral-400 hover:text-[#111111] cursor-pointer"
-          >
-            <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-              <line x1="18" y1="6" x2="6" y2="18"></line>
-              <line x1="6" y1="6" x2="18" y2="18"></line>
-            </svg>
-          </button>
-        </div>
-
-        <!-- Contenedor de Lista Alfabética -->
-        <div id="inventory-list" class="space-y-4">
-          <!-- Se renderiza dinámicamente con JS -->
-        </div>
-      </section>
-
-    </div>
+      <!-- Lista -->
+      <div id="inventory-list" class="divide-y divide-gray-100 max-h-[520px] overflow-y-auto">
+        <div class="py-12 text-center text-gray-400 text-sm">Cargando inventario en tiempo real...</div>
+      </div>
+    </section>
   </main>
 
-  <!-- FOOTER MINIMALISTA -->
-  <footer class="max-w-6xl w-full mx-auto px-4 sm:px-6 py-5 text-center sm:text-left flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-neutral-400 border-t border-[#E5E5E5]">
-    <span>&copy; <span id="current-year"></span> <strong class="text-[#111111]">MECÁNICA 911</strong> — Sistema de Control de Refacciones.</span>
-    <span>Guardado automático local activado</span>
+  <!-- Footer -->
+  <footer class="bg-white border-t border-gray-200 py-4 text-center text-xs text-gray-500">
+    © <strong class="text-gray-800">MECÁNICA 911</strong> — Sistema de Control de Refacciones. Sincronización en la nube activada
   </footer>
 
-  <!-- NOTIFICACIÓN FLOTANTE (TOAST) -->
-  <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none max-w-sm w-[calc(100%-2.5rem)]"></div>
-
-  <!-- MODAL DE CONFIRMACIÓN PERSONALIZADO (Sin alert/confirm nativo) -->
-  <div id="confirm-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/50 backdrop-blur-[1px] p-4">
-    <div class="bg-white border border-[#E5E5E5] rounded-2xl max-w-sm w-full p-5 shadow-xl transform transition-all">
-      <div class="flex items-start gap-3">
-        <div class="w-10 h-10 rounded-xl bg-orange-50 border border-orange-200 text-[#F97316] flex items-center justify-center shrink-0">
-          <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path>
-            <line x1="12" y1="9" x2="12" y2="13"></line>
-            <line x1="12" y1="17" x2="12.01" y2="17"></line>
-          </svg>
-        </div>
-        <div>
-          <h3 id="modal-title" class="text-base font-bold text-[#111111]">Confirmar acción</h3>
-          <p id="modal-message" class="text-xs sm:text-sm text-neutral-600 mt-1 leading-relaxed">¿Estás seguro?</p>
-        </div>
-      </div>
-      <div class="mt-5 flex items-center justify-end gap-2">
-        <button
-          type="button"
-          id="modal-cancel-btn"
-          class="px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold text-neutral-600 bg-[#F5F5F5] hover:bg-[#E5E5E5] transition-colors cursor-pointer"
-        >
-          Cancelar
-        </button>
-        <button
-          type="button"
-          id="modal-confirm-btn"
-          class="px-4 py-2 rounded-xl text-xs sm:text-sm font-bold text-white bg-[#111111] hover:bg-[#F97316] transition-colors cursor-pointer"
-        >
-          Confirmar
-        </button>
+  <!-- Modal Confirmación -->
+  <div id="confirm-modal" class="fixed inset-0 bg-black/50 hidden items-center justify-center p-4 z-50">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-xl">
+      <h3 class="text-lg font-bold text-gray-900 mb-2">Confirmar acción</h3>
+      <p id="confirm-message" class="text-sm text-gray-600 mb-6">¿Estás seguro?</p>
+      <div class="flex justify-end gap-2.5">
+        <button id="confirm-cancel" type="button" class="px-4 py-2 rounded-xl border border-gray-300 text-sm font-semibold text-gray-700 hover:bg-gray-50">Cancelar</button>
+        <button id="confirm-ok" type="button" class="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-sm font-semibold text-white">Confirmar</button>
       </div>
     </div>
   </div>
+  <script type="module">
+    import { initializeApp } from "https://gstatic.com";
+    import {
+      getFirestore,
+      collection,
+      doc,
+      addDoc,
+      updateDoc,
+      deleteDoc,
+      onSnapshot
+    } from "https://gstatic.com";
 
-  <script>
-    (function () {
-      'use strict';
+    const firebaseConfig = {
+      apiKey: "AIzaSyC9BazBzIMMtkZ-N97h9Isp8EvtrnFp_XY",
+      authDomain: "https://firebaseapp.com",
+      projectId: "mecanica-inventario",
+      storageBucket: "mecanica-inventario.firebasestorage.app",
+      messagingSenderId: "931792369690",
+      appId: "1:931792369690:web:5553ecc4e0e3c33db739a3"
+    };
 
-      // Datos anteriores guardados solo en este dispositivo (se suben una vez a la base de datos)
-      const LEGACY_STORAGE_KEY = 'mecanica911_inventario_v1';
-      const LEGACY_MIGRATED_KEY = 'mecanica911_inventario_v1_subido';
+    const app = initializeApp(firebaseConfig);
+    const db = getFirestore(app);
+    const refaccionesCol = collection(db, "refacciones");
 
-      // Endpoint de la API y frecuencia de sincronización entre dispositivos
-      const API_URL = '/api/inventory';
-      const POLL_INTERVAL_MS = 3000;
+    let items = [];
+    let pendingAction = null;
 
-      // Estado de la aplicación
-      let inventory = [];
-      let searchQuery = '';
-      let pendingModalAction = null;
-      let hasLoaded = false;
-      let inFlight = 0;            // operaciones de guardado en curso
-      let mutationVersion = 0;     // cambia con cada operación local
-      let pendingRender = false;   // render pospuesto mientras se edita una cantidad
-      let lastSnapshot = '';
-      let pollTimer = null;
+    const statusDot = document.getElementById("status-dot");
+    const statusText = document.getElementById("status-text");
+    const totalItemsEl = document.getElementById("total-items");
+    const totalStockEl = document.getElementById("total-stock");
+    const resultsCountEl = document.getElementById("results-count");
+    const inventoryListEl = document.getElementById("inventory-list");
+    const searchInput = document.getElementById("search-input");
+    const partNameInput = document.getElementById("part-name");
+    const partQtyInput = document.getElementById("part-qty");
 
-      // Referencias al DOM
-      const form = document.getElementById('add-part-form');
-      const inputName = document.getElementById('part-name');
-      const inputQty = document.getElementById('part-qty');
-      const btnFormDec = document.getElementById('form-qty-dec');
-      const btnFormInc = document.getElementById('form-qty-inc');
-      const searchInput = document.getElementById('search-input');
-      const clearSearchBtn = document.getElementById('clear-search-btn');
-      const listContainer = document.getElementById('inventory-list');
-      const statTotalItems = document.getElementById('stat-total-items');
-      const statTotalUnits = document.getElementById('stat-total-units');
-      const filterCountBadge = document.getElementById('filter-count-badge');
-      const btnExportCsv = document.getElementById('btn-export-csv');
-      const btnResetDemo = document.getElementById('btn-reset-demo');
-      const toastContainer = document.getElementById('toast-container');
+    onSnapshot(refaccionesCol, (snapshot) => {
+      items = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+      statusDot.className = "w-2.5 h-2.5 rounded-full bg-emerald-400";
+      statusText.textContent = "Sincronizado en tiempo real";
+      render();
+    }, (error) => {
+      console.error("Error de Firebase:", error);
+      statusDot.className = "w-2.5 h-2.5 rounded-full bg-red-500";
+      statusText.textContent = "Error de conexión con Firebase";
+    });
 
-      // Referencias Modal
-      const confirmModal = document.getElementById('confirm-modal');
-      const modalTitle = document.getElementById('modal-title');
-      const modalMessage = document.getElementById('modal-message');
-      const modalCancelBtn = document.getElementById('modal-cancel-btn');
-      const modalConfirmBtn = document.getElementById('modal-confirm-btn');
+    function render() {
+      const query = searchInput.value.trim().toLowerCase();
+      const sorted = [...items].sort((a, b) => a.nombre.localeCompare(b.nombre, 'es', { sensitivity: 'base' }));
+      const filtered = query ? sorted.filter(i => i.nombre.toLowerCase().includes(query)) : sorted;
 
-      // Año actual en footer
-      document.getElementById('current-year').textContent = new Date().getFullYear();
+      totalItemsEl.textContent = items.length;
+      totalStockEl.textContent = items.reduce((acc, i) => acc + (Number(i.cantidad) || 0), 0);
+      resultsCountEl.textContent = filtered.length + (filtered.length === 1 ? " resultado" : " resultados");
 
-      const syncDot = document.getElementById('sync-dot');
-      const syncText = document.getElementById('sync-text');
+      inventoryListEl.innerHTML = "";
 
-      function setSyncStatus(state) {
-        const states = {
-          connecting: ['bg-neutral-500', 'Conectando…'],
-          saving: ['bg-[#F97316] animate-pulse', 'Guardando…'],
-          online: ['bg-emerald-500', 'Sincronizado en tiempo real'],
-          offline: ['bg-red-500', 'Sin conexión, reintentando…']
-        };
-        const [dotClass, label] = states[state] || states.connecting;
-        syncDot.className = `w-1.5 h-1.5 rounded-full ${dotClass}`;
-        syncText.textContent = label;
+      if (filtered.length === 0) {
+        const empty = document.createElement("div");
+        empty.className = "py-12 text-center text-gray-400 text-sm";
+        empty.textContent = "No hay refacciones registradas.";
+        inventoryListEl.appendChild(empty);
+        return;
       }
 
-      // Llamada genérica a la API del inventario
-      async function api(method, path = '', body) {
-        const res = await fetch(API_URL + path, {
-          method,
-          headers: body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
-          body: body !== undefined ? JSON.stringify(body) : undefined,
-          cache: 'no-store'
-        });
-        let data = null;
-        try { data = await res.json(); } catch (_) { /* sin cuerpo */ }
-        if (!res.ok) {
-          const err = new Error((data && data.error) || `Error ${res.status}`);
-          err.status = res.status;
-          throw err;
-        }
-        return data;
-      }
+      filtered.forEach(item => {
+        const row = document.createElement("div");
+        row.className = "py-3.5 flex items-center justify-between gap-3";
 
-      // Hay un campo de cantidad de la lista en edición
-      function isEditingRow() {
-        const el = document.activeElement;
-        return !!el && el.matches('input[data-action="input"]') && listContainer.contains(el);
-      }
+        const info = document.createElement("div");
+        info.className = "min-w-0 flex-1";
 
-      function scheduleRender() {
-        if (isEditingRow()) {
-          pendingRender = true;
-          updateStats();
+        const title = document.createElement("p");
+        title.className = "font-semibold text-gray-900 truncate";
+        title.textContent = item.nombre;
+
+        const badge = document.createElement("span");
+        if (item.cantidad === 0) {
+          badge.className = "inline-block mt-1 text-[11px] font-bold px-2 py-0.5 rounded-full bg-red-100 text-red-700";
+          badge.textContent = "Agotado";
+        } else if (item.cantidad <= 2) {
+          badge.className = "inline-block mt-1 text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-700";
+          badge.textContent = "Stock bajo";
         } else {
-          pendingRender = false;
-          renderList();
+          badge.className = "inline-block mt-1 text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700";
+          badge.textContent = "Disponible";
         }
-      }
 
-      // Aplicar la lista recibida del servidor
-      function applyServerItems(items) {
-        const snapshot = JSON.stringify(items);
-        hasLoaded = true;
-        if (snapshot === lastSnapshot) return;
-        lastSnapshot = snapshot;
-        inventory = items.map(item => ({ id: String(item.id), name: item.name, qty: Number(item.qty) || 0 }));
-        scheduleRender();
-      }
+        info.appendChild(title);
+        info.appendChild(badge);
 
-      // Descargar el inventario actual (usado al iniciar y en cada sincronización)
-      async function refreshInventory() {
-        if (inFlight > 0) return;
-        const versionAtStart = mutationVersion;
-        try {
-          const data = await api('GET');
-          // Ignorar respuestas viejas si hubo cambios locales mientras tanto
-          if (inFlight > 0 || versionAtStart !== mutationVersion) return;
-          applyServerItems(data.items || []);
-          setSyncStatus('online');
-        } catch (err) {
-          console.error('Error al sincronizar:', err);
-          setSyncStatus('offline');
-          if (!hasLoaded) renderList();
-        }
-      }
+        const controls = document.createElement("div");
+        controls.className = "flex items-center gap-1.5";
 
-      // Ejecutar un cambio en el servidor; al terminar se vuelve a sincronizar
-      async function runMutation(request) {
-        inFlight++;
-        mutationVersion++;
-        setSyncStatus('saving');
-        try {
-          return await request();
-        } catch (err) {
-          console.error('Error al guardar:', err);
-          showToast(err.status ? err.message : 'No se pudo guardar. Revisa tu conexión.', 'black');
-          lastSnapshot = ''; // forzar que se repinte con los datos reales
-          return null;
-        } finally {
-          inFlight--;
-          if (inFlight === 0) refreshInventory();
-        }
-      }
+        const btnDec = document.createElement("button");
+        btnDec.type = "button";
+        btnDec.dataset.id = item.id;
+        btnDec.dataset.action = "dec";
+        btnDec.className = "w-8 h-8 rounded-lg border border-gray-300 bg-gray-50 hover:bg-gray-100 font-bold text-gray-700 transition cursor-pointer";
+        btnDec.textContent = "−";
 
-      function startPolling() {
-        stopPolling();
-        pollTimer = setInterval(() => {
-          if (document.visibilityState === 'visible') refreshInventory();
-        }, POLL_INTERVAL_MS);
-      }
+        const qtySpan = document.createElement("span");
+        qtySpan.className = "w-10 text-center font-extrabold text-gray-900 text-sm";
+        qtySpan.textContent = item.cantidad;
 
-      function stopPolling() {
-        if (pollTimer) clearInterval(pollTimer);
-        pollTimer = null;
-      }
+        const btnInc = document.createElement("button");
+        btnInc.type = "button";
+        btnInc.dataset.id = item.id;
+        btnInc.dataset.action = "inc";
+        btnInc.className = "w-8 h-8 rounded-lg border border-gray-300 bg-gray-50 hover:bg-gray-100 font-bold text-gray-700 transition cursor-pointer";
+        btnInc.textContent = "+";
 
-      // Subir una sola vez el inventario que estaba guardado en este dispositivo
-      async function migrateLegacyData() {
-        let legacy = null;
-        try {
-          if (localStorage.getItem(LEGACY_MIGRATED_KEY)) return;
-          const raw = localStorage.getItem(LEGACY_STORAGE_KEY);
-          if (raw === null) return;
-          legacy = JSON.parse(raw);
-        } catch (_) {
-          return;
-        }
-        if (!Array.isArray(legacy) || legacy.length === 0) {
-          try { localStorage.setItem(LEGACY_MIGRATED_KEY, '1'); } catch (_) {}
-          return;
-        }
-        try {
-          const items = legacy.map(item => ({ name: item.name, qty: item.qty }));
-          const data = await api('POST', '/import', { items });
-          localStorage.setItem(LEGACY_MIGRATED_KEY, '1');
-          if (data.imported > 0) {
-            showToast(`Se subieron ${data.imported} refacciones guardadas en este dispositivo.`);
-          }
-        } catch (err) {
-          console.error('No se pudieron subir los datos locales:', err);
-        }
-      }
+        const btnDel = document.createElement("button");
+        btnDel.type = "button";
+        btnDel.dataset.id = item.id;
+        btnDel.dataset.action = "del";
+        btnDel.className = "ml-1.5 w-8 h-8 rounded-lg text-red-500 hover:bg-red-50 flex items-center justify-center transition cursor-pointer";
+        btnDel.textContent = "🗑️";
 
-      // Normalizar texto para comparación y ordenamiento en español
-      function normalizeText(str) {
-        return str
-          .trim()
-          .toLowerCase()
-          .normalize('NFD')
-          .replace(/[\u0300-\u036f]/g, '');
-      }
+        controls.appendChild(btnDec);
+        controls.appendChild(qtySpan);
+        controls.appendChild(btnInc);
+        controls.appendChild(btnDel);
 
-      // Obtener letra inicial limpia para agrupar (A-Z o #)
-      function getInitialLetter(name) {
-        const clean = normalizeText(name);
-        if (!clean) return '#';
-        const first = clean.charAt(0).toUpperCase();
-        return /^[A-ZÑ]$/.test(first) ? first : '#';
-      }
+        row.appendChild(info);
+        row.appendChild(controls);
+        inventoryListEl.appendChild(row);
+      });
+    }
 
-      // Ordenar alfabéticamente (A-Z) usando locale español
-      function getSortedInventory() {
-        return [...inventory].sort((a, b) =>
-          a.name.localeCompare(b.name, 'es', { sensitivity: 'base', numeric: true })
-        );
-      }
+    document.getElementById("dec-qty").addEventListener("click", () => {
+      partQtyInput.value = Math.max(1, (parseInt(partQtyInput.value) || 1) - 1);
+    });
 
-      // Actualizar contadores superiores
-      function updateStats() {
-        const totalParts = inventory.length;
-        const totalUnits = inventory.reduce((sum, item) => sum + (Number(item.qty) || 0), 0);
-        statTotalItems.textContent = totalParts;
-        statTotalUnits.textContent = totalUnits;
-      }
+    document.getElementById("inc-qty").addEventListener("click", () => {
+      partQtyInput.value = (parseInt(partQtyInput.value) || 1) + 1;
+    });
 
-      // Mostrar notificación visual (Toast)
-      function showToast(message, type = 'orange') {
-        const toast = document.createElement('div');
-        const accentClass = type === 'black'
-          ? 'bg-[#111111] text-white border-neutral-800'
-          : 'bg-[#111111] text-white border-l-4 border-l-[#F97316] border-neutral-800';
+    document.getElementById("add-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const nombre = partNameInput.value.trim();
+      const cantidad = Math.max(1, parseInt(partQtyInput.value) || 1);
+      if (!nombre) return;
 
-        toast.className = `pointer-events-auto px-4 py-3 rounded-xl border shadow-lg text-xs sm:text-sm font-medium flex items-center justify-between gap-3 transition-all duration-300 transform translate-y-2 opacity-0 ${accentClass}`;
-        toast.innerHTML = `
-          <span>${escapeHtml(message)}</span>
-          <span class="w-2 h-2 rounded-full bg-[#F97316] shrink-0"></span>
-        `;
+      partNameInput.value = "";
+      partQtyInput.value = "1";
 
-        toastContainer.appendChild(toast);
-
-        requestAnimationFrame(() => {
-          toast.classList.remove('translate-y-2', 'opacity-0');
+      const existing = items.find(i => i.nombre.toLowerCase() === nombre.toLowerCase());
+      if (existing) {
+        await updateDoc(doc(db, "refacciones", existing.id), {
+          cantidad: (Number(existing.cantidad) || 0) + cantidad
         });
-
-        setTimeout(() => {
-          toast.classList.add('opacity-0', 'translate-y-2');
-          setTimeout(() => toast.remove(), 300);
-        }, 3200);
+      } else {
+        await addDoc(refaccionesCol, { nombre, cantidad });
       }
+    });
 
-      // Escapar HTML para evitar inyección
-      function escapeHtml(text) {
-        const div = document.createElement('div');
-        div.textContent = text;
-        return div.innerHTML;
-      }
+    inventoryListEl.addEventListener("click", async (e) => {
+      const btn = e.target.closest("button[data-action]");
+      if (!btn) return;
+      const id = btn.dataset.id;
+      const action = btn.dataset.action;
+      const item = items.find(i => i.id === id);
+      if (!item) return;
 
-      // Abrir modal de confirmación
-      function openConfirmModal(title, message, confirmLabel, onConfirm) {
-        modalTitle.textContent = title;
-        modalMessage.textContent = message;
-        modalConfirmBtn.textContent = confirmLabel;
-        pendingModalAction = onConfirm;
-        confirmModal.classList.remove('hidden');
-        confirmModal.classList.add('flex');
-      }
-
-      function closeConfirmModal() {
-        confirmModal.classList.add('hidden');
-        confirmModal.classList.remove('flex');
-        pendingModalAction = null;
-      }
-
-      modalCancelBtn.addEventListener('click', closeConfirmModal);
-      confirmModal.addEventListener('click', (e) => {
-        if (e.target === confirmModal) closeConfirmModal();
-      });
-      modalConfirmBtn.addEventListener('click', () => {
-        if (typeof pendingModalAction === 'function') {
-          pendingModalAction();
-        }
-        closeConfirmModal();
-      });
-
-      // Renderizar la lista ordenada alfabéticamente
-      function renderList() {
-        updateStats();
-
-        const sorted = getSortedInventory();
-        const normalizedQuery = normalizeText(searchQuery);
-
-        const filtered = normalizedQuery
-          ? sorted.filter(item => normalizeText(item.name).includes(normalizedQuery))
-          : sorted;
-
-        // Actualizar etiqueta de resultados
-        filterCountBadge.textContent = `${filtered.length} ${filtered.length === 1 ? 'refacción' : 'refacciones'}`;
-
-        // Estado vacío
-        if (filtered.length === 0) {
-          if (!hasLoaded) {
-            listContainer.innerHTML = `
-              <div class="text-center py-12 px-4 border border-dashed border-[#E5E5E5] rounded-2xl bg-[#F5F5F5]/50">
-                <p class="text-sm font-bold text-[#111111]">Cargando inventario…</p>
-                <p class="text-xs text-neutral-500 mt-1">Conectando con la base de datos del taller.</p>
-              </div>
-            `;
-          } else if (inventory.length === 0) {
-            listContainer.innerHTML = `
-              <div class="text-center py-12 px-4 border border-dashed border-[#E5E5E5] rounded-2xl bg-[#F5F5F5]/50">
-                <p class="text-sm font-bold text-[#111111]">El inventario está vacío</p>
-                <p class="text-xs text-neutral-500 mt-1">Usa el formulario de la izquierda para registrar tu primera refacción.</p>
-              </div>
-            `;
-          } else {
-            listContainer.innerHTML = `
-              <div class="text-center py-10 px-4 border border-dashed border-[#E5E5E5] rounded-2xl bg-[#F5F5F5]/50">
-                <p class="text-sm font-bold text-[#111111]">No se encontraron coincidencias</p>
-                <p class="text-xs text-neutral-500 mt-1">No hay piezas que coincidan con "<span class="font-semibold text-[#111111]">${escapeHtml(searchQuery)}</span>".</p>
-              </div>
-            `;
-          }
-          return;
-        }
-
-        // Agrupar por letra inicial (A-Z)
-        const groups = {};
-        filtered.forEach(item => {
-          const letter = getInitialLetter(item.name);
-          if (!groups[letter]) groups[letter] = [];
-          groups[letter].push(item);
+      if (action === "inc") {
+        await updateDoc(doc(db, "refacciones", id), { cantidad: (Number(item.cantidad) || 0) + 1 });
+      } else if (action === "dec") {
+        const next = Math.max(0, (Number(item.cantidad) || 0) - 1);
+        await updateDoc(doc(db, "refacciones", id), { cantidad: next });
+      } else if (action === "del") {
+        openConfirm('¿Eliminar "' + item.nombre + '" del inventario?', async () => {
+          await deleteDoc(doc(db, "refacciones", id));
         });
-
-        const letters = Object.keys(groups).sort((a, b) => a.localeCompare(b, 'es'));
-
-        let html = '';
-
-        letters.forEach(letter => {
-          html += `
-            <div class="space-y-2">
-              <!-- Encabezado alfabético -->
-              <div class="flex items-center gap-2.5 pt-1">
-                <span class="w-6 h-6 rounded-md bg-[#111111] text-white text-xs font-extrabold flex items-center justify-center shrink-0">
-                  ${letter}
-                </span>
-                <div class="h-px flex-1 bg-[#E5E5E5]"></div>
-              </div>
-
-              <!-- Filas de refacciones de esta letra -->
-              <div class="divide-y divide-[#E5E5E5] border border-[#E5E5E5] rounded-xl overflow-hidden bg-white">
-          `;
-
-          groups[letter].forEach(item => {
-            const isOutOfStock = Number(item.qty) === 0;
-            const rowBg = isOutOfStock ? 'bg-orange-50/40' : 'bg-white hover:bg-[#F5F5F5]/60';
-
-            html += `
-              <div class="p-3 sm:px-4 sm:py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-colors ${rowBg}" data-id="${item.id}">
-                <!-- Nombre y estado -->
-                <div class="flex items-center justify-between sm:justify-start gap-2.5 min-w-0 flex-1">
-                  <span class="text-sm font-semibold text-[#111111] truncate" title="${escapeHtml(item.name)}">
-                    ${escapeHtml(item.name)}
-                  </span>
-                  ${isOutOfStock ? `
-                    <span class="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-bold uppercase tracking-wide bg-red-100 text-red-700 border border-red-200 shrink-0">
-                      Agotado
-                    </span>
-                  ` : ''}
-                </div>
-
-                <!-- Controles de cantidad + Eliminar -->
-                <div class="flex items-center justify-between sm:justify-end gap-2 shrink-0">
-                  <div class="flex items-center bg-[#F5F5F5] border border-[#E5E5E5] rounded-xl p-0.5">
-                    <button
-                      type="button"
-                      data-action="dec"
-                      data-id="${item.id}"
-                      aria-label="Restar 1 a ${escapeHtml(item.name)}"
-                      class="w-8 h-8 rounded-lg bg-white hover:bg-[#111111] hover:text-white active:scale-95 text-[#111111] font-bold text-base flex items-center justify-center shadow-2xs transition-all cursor-pointer select-none"
-                    >
-                      −
-                    </button>
-
-                    <input
-                      type="number"
-                      min="0"
-                      step="1"
-                      value="${item.qty}"
-                      data-action="input"
-                      data-id="${item.id}"
-                      aria-label="Cantidad de ${escapeHtml(item.name)}"
-                      class="w-14 h-8 bg-transparent text-center text-sm font-extrabold ${isOutOfStock ? 'text-red-600' : 'text-[#111111]'} focus:outline-none focus:bg-white focus:rounded-lg focus:ring-2 focus:ring-[#F97316]"
-                    />
-
-                    <button
-                      type="button"
-                      data-action="inc"
-                      data-id="${item.id}"
-                      aria-label="Sumar 1 a ${escapeHtml(item.name)}"
-                      class="w-8 h-8 rounded-lg bg-white hover:bg-[#F97316] hover:text-white active:scale-95 text-[#111111] font-bold text-base flex items-center justify-center shadow-2xs transition-all cursor-pointer select-none"
-                    >
-                      +
-                    </button>
-                  </div>
-
-                  <!-- Botón discreto de eliminar -->
-                  <button
-                    type="button"
-                    data-action="delete"
-                    data-id="${item.id}"
-                    aria-label="Eliminar ${escapeHtml(item.name)}"
-                    title="Eliminar refacción"
-                    class="w-9 h-9 rounded-xl text-neutral-400 hover:text-red-600 hover:bg-red-50 flex items-center justify-center transition-colors cursor-pointer"
-                  >
-                    <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                      <polyline points="3 6 5 6 21 6"></polyline>
-                      <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
-                    </svg>
-                  </button>
-                </div>
-              </div>
-            `;
-          });
-
-          html += `
-              </div>
-            </div>
-          `;
-        });
-
-        listContainer.innerHTML = html;
       }
+    });
 
-      function isSaved(id) {
-        return /^\d+$/.test(id);
-      }
+    searchInput.addEventListener("input", render);
 
-      // Modificar cantidad de un artículo (valor exacto o suma/resta)
-      function updateItemQuantity(id, newQty, delta) {
-        const item = inventory.find(i => i.id === id);
-        if (!item) return;
-        if (!isSaved(id)) {
-          showToast('Espera un momento, la refacción se está guardando.');
-          return;
-        }
-        const sanitized = Math.max(0, Math.floor(Number(newQty) || 0));
-        item.qty = sanitized;
-        scheduleRender();
-        const body = typeof delta === 'number' ? { delta } : { qty: sanitized };
-        runMutation(() => api('PATCH', `/${id}`, body));
-      }
+    document.getElementById("export-csv").addEventListener("click", () => {
+      const sorted = [...items].sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
+      const rows = [["Refacción", "Cantidad"], ...sorted.map(i => ['"' + i.nombre.replace(/"/g, '""') + '"', i.cantidad])];
+      const csv = rows.map(r => r.join(",")).join("\n");
+      const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "inventario_mecanica_911.csv";
+      a.click();
+      URL.revokeObjectURL(url);
+    });
 
-      // Eliminar un artículo
-      function deleteItem(id) {
-        const item = inventory.find(i => i.id === id);
-        if (!item) return;
-        if (!isSaved(id)) {
-          showToast('Espera un momento, la refacción se está guardando.');
-          return;
-        }
-
-        openConfirmModal(
-          'Eliminar refacción',
-          `¿Deseas eliminar "${item.name}" del inventario de Mecánica 911?`,
-          'Eliminar',
-          async () => {
-            inventory = inventory.filter(i => i.id !== id);
-            renderList();
-            const result = await runMutation(() => api('DELETE', `/${id}`));
-            if (result) showToast(`Eliminado: ${item.name}`, 'black');
-          }
-        );
-      }
-
-      // Controles +/- en el formulario de alta
-      btnFormDec.addEventListener('click', () => {
-        const current = parseInt(inputQty.value, 10) || 0;
-        inputQty.value = Math.max(0, current - 1);
+    document.getElementById("clear-all").addEventListener("click", () => {
+      if (items.length === 0) return;
+      openConfirm("¿Seguro que deseas borrar TODAS las refacciones del inventario?", async () => {
+        await Promise.all(items.map(i => deleteDoc(doc(db, "refacciones", i.id))));
       });
+    });
 
-      btnFormInc.addEventListener('click', () => {
-        const current = parseInt(inputQty.value, 10) || 0;
-        inputQty.value = current + 1;
-      });
-
-      // Envío del formulario para agregar o sumar refacción
-      form.addEventListener('submit', (e) => {
-        e.preventDefault();
-
-        const rawName = inputName.value.trim();
-        if (!rawName) {
-          inputName.focus();
-          showToast('Escribe el nombre de la refacción.');
-          return;
-        }
-
-        const parsedQty = Math.max(0, Math.floor(Number(inputQty.value) || 0));
-        const normalizedNew = normalizeText(rawName);
-
-        // Actualización inmediata en pantalla (insensible a mayúsculas/acentos)
-        const existingItem = inventory.find(
-          item => normalizeText(item.name) === normalizedNew
-        );
-        const formattedName = rawName.charAt(0).toUpperCase() + rawName.slice(1);
-
-        if (existingItem) {
-          existingItem.qty = Number(existingItem.qty) + parsedQty;
-        } else {
-          inventory.push({ id: 'tmp-' + Date.now().toString(36), name: formattedName, qty: parsedQty });
-        }
-        scheduleRender();
-
-        runMutation(() => api('POST', '', { name: formattedName, qty: parsedQty })).then(data => {
-          if (!data) return;
-          if (data.created) {
-            showToast(`Refacción registrada: ${data.item.name} (${data.item.qty})`);
-          } else {
-            showToast(`Se sumaron +${data.added} a "${data.item.name}" (Total: ${data.item.qty})`);
-          }
-        });
-
-        // Limpiar formulario y enfocar nombre
-        inputName.value = '';
-        inputQty.value = '1';
-        inputName.focus();
-      });
-
-      // Delegación de eventos en la lista (botones -, +, eliminar e input directo)
-      listContainer.addEventListener('click', (e) => {
-        const btn = e.target.closest('button[data-action]');
-        if (!btn) return;
-
-        const action = btn.dataset.action;
-        const id = btn.dataset.id;
-        const item = inventory.find(i => i.id === id);
-        if (!item) return;
-
-        if (action === 'inc') {
-          updateItemQuantity(id, Number(item.qty) + 1, 1);
-        } else if (action === 'dec') {
-          if (Number(item.qty) <= 0) return;
-          updateItemQuantity(id, Number(item.qty) - 1, -1);
-        } else if (action === 'delete') {
-          deleteItem(id);
-        }
-      });
-
-      // Edición directa en el campo numérico de la fila
-      listContainer.addEventListener('change', (e) => {
-        const input = e.target.closest('input[data-action="input"]');
-        if (!input) return;
-
-        const id = input.dataset.id;
-        updateItemQuantity(id, input.value);
-      });
-
-      // Aplicar cambios de otros dispositivos que llegaron mientras se editaba
-      listContainer.addEventListener('focusout', () => {
-        setTimeout(() => {
-          if (pendingRender && !isEditingRow()) scheduleRender();
-        }, 0);
-      });
-
-      // Permitir confirmar con Enter dentro del input numérico de la fila
-      listContainer.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter' && e.target.matches('input[data-action="input"]')) {
-          e.preventDefault();
-          e.target.blur();
-        }
-      });
-
-      // Búsqueda en tiempo real
-      searchInput.addEventListener('input', (e) => {
-        searchQuery = e.target.value;
-        if (searchQuery.length > 0) {
-          clearSearchBtn.classList.remove('hidden');
-        } else {
-          clearSearchBtn.classList.add('hidden');
-        }
-        renderList();
-      });
-
-      clearSearchBtn.addEventListener('click', () => {
-        searchQuery = '';
-        searchInput.value = '';
-        clearSearchBtn.classList.add('hidden');
-        searchInput.focus();
-        renderList();
-      });
-
-      // Exportar inventario a CSV
-      btnExportCsv.addEventListener('click', () => {
-        const sorted = getSortedInventory();
-        if (sorted.length === 0) {
-          showToast('No hay refacciones para exportar.');
-          return;
-        }
-
-        const headers = ['Refaccion', 'Cantidad', 'Estado'];
-        const rows = sorted.map(item => {
-          const safeName = `"${item.name.replace(/"/g, '""')}"`;
-          const status = Number(item.qty) === 0 ? 'Agotado' : 'Disponible';
-          return `${safeName},${item.qty},${status}`;
-        });
-
-        // BOM UTF-8 para correcta visualización de acentos en Excel
-        const csvContent = '\uFEFF' + [headers.join(','), ...rows].join('\n');
-        const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-        const url = URL.createObjectURL(blob);
-
-        const link = document.createElement('a');
-        const dateStr = new Date().toISOString().slice(0, 10);
-        link.href = url;
-        link.setAttribute('download', `inventario-mecanica-911-${dateStr}.csv`);
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
-        URL.revokeObjectURL(url);
-
-        showToast('Archivo CSV descargado correctamente.');
-      });
-
-      // Reiniciar inventario a datos de ejemplo
-      btnResetDemo.addEventListener('click', () => {
-        openConfirmModal(
-          'Reiniciar inventario',
-          'Se reemplazarán los datos actuales por la lista inicial de ejemplo. ¿Deseas continuar?',
-          'Reiniciar',
-          async () => {
-            const data = await runMutation(() => api('POST', '/reset'));
-            if (!data) return;
-            lastSnapshot = '';
-            applyServerItems(data.items || []);
-            searchQuery = '';
-            searchInput.value = '';
-            clearSearchBtn.classList.add('hidden');
-            renderList();
-            showToast('Inventario restaurado a valores iniciales.');
-          }
-        );
-      });
-
-      // Sincronizar al volver a la pestaña o recuperar la conexión
-      document.addEventListener('visibilitychange', () => {
-        if (document.visibilityState === 'visible') refreshInventory();
-      });
-      window.addEventListener('online', refreshInventory);
-      window.addEventListener('focus', refreshInventory);
-
-      // Inicialización
-      setSyncStatus('connecting');
-      renderList();
-      migrateLegacyData().finally(() => {
-        refreshInventory();
-        startPolling();
-      });
-    })();
+    const modal = document.getElementById("confirm-modal");
+    const confirmMsg = document.getElementById("confirm-message");
+    function openConfirm(msg, action) {
+      confirmMsg.textContent = msg;
+      pendingAction = action;
+      modal.classList.remove("hidden");
+      modal.classList.add("flex");
+    }
+    function closeConfirm() {
+      modal.classList.add("hidden");
+      modal.classList.remove("flex");
+      pendingAction = null;
+    }
+    document.getElementById("confirm-cancel").addEventListener("click", closeConfirm);
+    document.getElementById("confirm-ok").addEventListener("click", async () => {
+      if (pendingAction) await pendingAction();
+      closeConfirm();
+    });
   </script>
 </body>
 </html>
