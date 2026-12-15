@@ -83,6 +83,10 @@
           <p class="text-xs sm:text-sm text-neutral-400 font-medium mt-1">
             Control de Inventario de Refacciones
           </p>
+          <p id="sync-status" class="text-[11px] text-neutral-400 font-medium mt-1 flex items-center gap-1.5" aria-live="polite">
+            <span id="sync-dot" class="w-1.5 h-1.5 rounded-full bg-neutral-500"></span>
+            <span id="sync-text">Conectando…</span>
+          </p>
         </div>
       </div>
 
@@ -316,26 +320,24 @@
     (function () {
       'use strict';
 
-      // Clave de almacenamiento en localStorage
-      const STORAGE_KEY = 'mecanica911_inventario_v1';
+      // Datos anteriores guardados solo en este dispositivo (se suben una vez a la base de datos)
+      const LEGACY_STORAGE_KEY = 'mecanica911_inventario_v1';
+      const LEGACY_MIGRATED_KEY = 'mecanica911_inventario_v1_subido';
 
-      // Datos iniciales de demostración (solo si es la primera visita)
-      const INITIAL_DEMO_ITEMS = [
-        { id: 'demo-1', name: 'Aceite sintético 5W-30 (Litro)', qty: 18 },
-        { id: 'demo-2', name: 'Amortiguador delantero gas', qty: 4 },
-        { id: 'demo-3', name: 'Anticongelante concentrado 50/50', qty: 9 },
-        { id: 'demo-4', name: 'Balatas delanteras cerámicas', qty: 6 },
-        { id: 'demo-5', name: 'Batería 12V 650 CCA', qty: 3 },
-        { id: 'demo-6', name: 'Bujías de iridio (Juego 4 pzas)', qty: 12 },
-        { id: 'demo-7', name: 'Filtro de aceite universal', qty: 15 },
-        { id: 'demo-8', name: 'Filtro de aire de motor', qty: 7 },
-        { id: 'demo-9', name: 'Líquido de frenos DOT 4', qty: 0 }
-      ];
+      // Endpoint de la API y frecuencia de sincronización entre dispositivos
+      const API_URL = '/api/inventory';
+      const POLL_INTERVAL_MS = 3000;
 
       // Estado de la aplicación
       let inventory = [];
       let searchQuery = '';
       let pendingModalAction = null;
+      let hasLoaded = false;
+      let inFlight = 0;            // operaciones de guardado en curso
+      let mutationVersion = 0;     // cambia con cada operación local
+      let pendingRender = false;   // render pospuesto mientras se edita una cantidad
+      let lastSnapshot = '';
+      let pollTimer = null;
 
       // Referencias al DOM
       const form = document.getElementById('add-part-form');
@@ -363,35 +365,137 @@
       // Año actual en footer
       document.getElementById('current-year').textContent = new Date().getFullYear();
 
-      // Cargar datos desde localStorage
-      function loadInventory() {
+      const syncDot = document.getElementById('sync-dot');
+      const syncText = document.getElementById('sync-text');
+
+      function setSyncStatus(state) {
+        const states = {
+          connecting: ['bg-neutral-500', 'Conectando…'],
+          saving: ['bg-[#F97316] animate-pulse', 'Guardando…'],
+          online: ['bg-emerald-500', 'Sincronizado en tiempo real'],
+          offline: ['bg-red-500', 'Sin conexión, reintentando…']
+        };
+        const [dotClass, label] = states[state] || states.connecting;
+        syncDot.className = `w-1.5 h-1.5 rounded-full ${dotClass}`;
+        syncText.textContent = label;
+      }
+
+      // Llamada genérica a la API del inventario
+      async function api(method, path = '', body) {
+        const res = await fetch(API_URL + path, {
+          method,
+          headers: body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
+          body: body !== undefined ? JSON.stringify(body) : undefined,
+          cache: 'no-store'
+        });
+        let data = null;
+        try { data = await res.json(); } catch (_) { /* sin cuerpo */ }
+        if (!res.ok) {
+          const err = new Error((data && data.error) || `Error ${res.status}`);
+          err.status = res.status;
+          throw err;
+        }
+        return data;
+      }
+
+      // Hay un campo de cantidad de la lista en edición
+      function isEditingRow() {
+        const el = document.activeElement;
+        return !!el && el.matches('input[data-action="input"]') && listContainer.contains(el);
+      }
+
+      function scheduleRender() {
+        if (isEditingRow()) {
+          pendingRender = true;
+          updateStats();
+        } else {
+          pendingRender = false;
+          renderList();
+        }
+      }
+
+      // Aplicar la lista recibida del servidor
+      function applyServerItems(items) {
+        const snapshot = JSON.stringify(items);
+        hasLoaded = true;
+        if (snapshot === lastSnapshot) return;
+        lastSnapshot = snapshot;
+        inventory = items.map(item => ({ id: String(item.id), name: item.name, qty: Number(item.qty) || 0 }));
+        scheduleRender();
+      }
+
+      // Descargar el inventario actual (usado al iniciar y en cada sincronización)
+      async function refreshInventory() {
+        if (inFlight > 0) return;
+        const versionAtStart = mutationVersion;
         try {
-          const raw = localStorage.getItem(STORAGE_KEY);
-          if (raw === null) {
-            inventory = [...INITIAL_DEMO_ITEMS];
-            saveInventory();
-          } else {
-            const parsed = JSON.parse(raw);
-            inventory = Array.isArray(parsed) ? parsed : [];
+          const data = await api('GET');
+          // Ignorar respuestas viejas si hubo cambios locales mientras tanto
+          if (inFlight > 0 || versionAtStart !== mutationVersion) return;
+          applyServerItems(data.items || []);
+          setSyncStatus('online');
+        } catch (err) {
+          console.error('Error al sincronizar:', err);
+          setSyncStatus('offline');
+          if (!hasLoaded) renderList();
+        }
+      }
+
+      // Ejecutar un cambio en el servidor; al terminar se vuelve a sincronizar
+      async function runMutation(request) {
+        inFlight++;
+        mutationVersion++;
+        setSyncStatus('saving');
+        try {
+          return await request();
+        } catch (err) {
+          console.error('Error al guardar:', err);
+          showToast(err.status ? err.message : 'No se pudo guardar. Revisa tu conexión.', 'black');
+          lastSnapshot = ''; // forzar que se repinte con los datos reales
+          return null;
+        } finally {
+          inFlight--;
+          if (inFlight === 0) refreshInventory();
+        }
+      }
+
+      function startPolling() {
+        stopPolling();
+        pollTimer = setInterval(() => {
+          if (document.visibilityState === 'visible') refreshInventory();
+        }, POLL_INTERVAL_MS);
+      }
+
+      function stopPolling() {
+        if (pollTimer) clearInterval(pollTimer);
+        pollTimer = null;
+      }
+
+      // Subir una sola vez el inventario que estaba guardado en este dispositivo
+      async function migrateLegacyData() {
+        let legacy = null;
+        try {
+          if (localStorage.getItem(LEGACY_MIGRATED_KEY)) return;
+          const raw = localStorage.getItem(LEGACY_STORAGE_KEY);
+          if (raw === null) return;
+          legacy = JSON.parse(raw);
+        } catch (_) {
+          return;
+        }
+        if (!Array.isArray(legacy) || legacy.length === 0) {
+          try { localStorage.setItem(LEGACY_MIGRATED_KEY, '1'); } catch (_) {}
+          return;
+        }
+        try {
+          const items = legacy.map(item => ({ name: item.name, qty: item.qty }));
+          const data = await api('POST', '/import', { items });
+          localStorage.setItem(LEGACY_MIGRATED_KEY, '1');
+          if (data.imported > 0) {
+            showToast(`Se subieron ${data.imported} refacciones guardadas en este dispositivo.`);
           }
         } catch (err) {
-          console.error('Error al leer localStorage:', err);
-          inventory = [...INITIAL_DEMO_ITEMS];
+          console.error('No se pudieron subir los datos locales:', err);
         }
-      }
-
-      // Guardar datos en localStorage
-      function saveInventory() {
-        try {
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(inventory));
-        } catch (err) {
-          console.error('Error al guardar en localStorage:', err);
-        }
-      }
-
-      // Generar ID único
-      function generateId() {
-        return 'ref-' + Date.now().toString(36) + '-' + Math.random().toString(36).substring(2, 7);
       }
 
       // Normalizar texto para comparación y ordenamiento en español
@@ -501,7 +605,14 @@
 
         // Estado vacío
         if (filtered.length === 0) {
-          if (inventory.length === 0) {
+          if (!hasLoaded) {
+            listContainer.innerHTML = `
+              <div class="text-center py-12 px-4 border border-dashed border-[#E5E5E5] rounded-2xl bg-[#F5F5F5]/50">
+                <p class="text-sm font-bold text-[#111111]">Cargando inventario…</p>
+                <p class="text-xs text-neutral-500 mt-1">Conectando con la base de datos del taller.</p>
+              </div>
+            `;
+          } else if (inventory.length === 0) {
             listContainer.innerHTML = `
               <div class="text-center py-12 px-4 border border-dashed border-[#E5E5E5] rounded-2xl bg-[#F5F5F5]/50">
                 <p class="text-sm font-bold text-[#111111]">El inventario está vacío</p>
@@ -627,31 +738,43 @@
         listContainer.innerHTML = html;
       }
 
-      // Modificar cantidad de un artículo
-      function updateItemQuantity(id, newQty) {
-        const sanitized = Math.max(0, Math.floor(Number(newQty) || 0));
-        const index = inventory.findIndex(item => item.id === id);
-        if (index !== -1) {
-          inventory[index].qty = sanitized;
-          saveInventory();
-          renderList();
+      function isSaved(id) {
+        return /^\d+$/.test(id);
+      }
+
+      // Modificar cantidad de un artículo (valor exacto o suma/resta)
+      function updateItemQuantity(id, newQty, delta) {
+        const item = inventory.find(i => i.id === id);
+        if (!item) return;
+        if (!isSaved(id)) {
+          showToast('Espera un momento, la refacción se está guardando.');
+          return;
         }
+        const sanitized = Math.max(0, Math.floor(Number(newQty) || 0));
+        item.qty = sanitized;
+        scheduleRender();
+        const body = typeof delta === 'number' ? { delta } : { qty: sanitized };
+        runMutation(() => api('PATCH', `/${id}`, body));
       }
 
       // Eliminar un artículo
       function deleteItem(id) {
         const item = inventory.find(i => i.id === id);
         if (!item) return;
+        if (!isSaved(id)) {
+          showToast('Espera un momento, la refacción se está guardando.');
+          return;
+        }
 
         openConfirmModal(
           'Eliminar refacción',
           `¿Deseas eliminar "${item.name}" del inventario de Mecánica 911?`,
           'Eliminar',
-          () => {
+          async () => {
             inventory = inventory.filter(i => i.id !== id);
-            saveInventory();
             renderList();
-            showToast(`Eliminado: ${item.name}`, 'black');
+            const result = await runMutation(() => api('DELETE', `/${id}`));
+            if (result) showToast(`Eliminado: ${item.name}`, 'black');
           }
         );
       }
@@ -681,29 +804,27 @@
         const parsedQty = Math.max(0, Math.floor(Number(inputQty.value) || 0));
         const normalizedNew = normalizeText(rawName);
 
-        // Verificar si ya existe (insensible a mayúsculas/acentos)
-        const existingIndex = inventory.findIndex(
+        // Actualización inmediata en pantalla (insensible a mayúsculas/acentos)
+        const existingItem = inventory.find(
           item => normalizeText(item.name) === normalizedNew
         );
+        const formattedName = rawName.charAt(0).toUpperCase() + rawName.slice(1);
 
-        if (existingIndex !== -1) {
-          const existingItem = inventory[existingIndex];
+        if (existingItem) {
           existingItem.qty = Number(existingItem.qty) + parsedQty;
-          saveInventory();
-          renderList();
-          showToast(`Se sumaron +${parsedQty} a "${existingItem.name}" (Total: ${existingItem.qty})`);
         } else {
-          // Capitalizar primera letra manteniendo el resto intacto
-          const formattedName = rawName.charAt(0).toUpperCase() + rawName.slice(1);
-          inventory.push({
-            id: generateId(),
-            name: formattedName,
-            qty: parsedQty
-          });
-          saveInventory();
-          renderList();
-          showToast(`Refacción registrada: ${formattedName} (${parsedQty})`);
+          inventory.push({ id: 'tmp-' + Date.now().toString(36), name: formattedName, qty: parsedQty });
         }
+        scheduleRender();
+
+        runMutation(() => api('POST', '', { name: formattedName, qty: parsedQty })).then(data => {
+          if (!data) return;
+          if (data.created) {
+            showToast(`Refacción registrada: ${data.item.name} (${data.item.qty})`);
+          } else {
+            showToast(`Se sumaron +${data.added} a "${data.item.name}" (Total: ${data.item.qty})`);
+          }
+        });
 
         // Limpiar formulario y enfocar nombre
         inputName.value = '';
@@ -722,9 +843,10 @@
         if (!item) return;
 
         if (action === 'inc') {
-          updateItemQuantity(id, Number(item.qty) + 1);
+          updateItemQuantity(id, Number(item.qty) + 1, 1);
         } else if (action === 'dec') {
-          updateItemQuantity(id, Math.max(0, Number(item.qty) - 1));
+          if (Number(item.qty) <= 0) return;
+          updateItemQuantity(id, Number(item.qty) - 1, -1);
         } else if (action === 'delete') {
           deleteItem(id);
         }
@@ -737,6 +859,13 @@
 
         const id = input.dataset.id;
         updateItemQuantity(id, input.value);
+      });
+
+      // Aplicar cambios de otros dispositivos que llegaron mientras se editaba
+      listContainer.addEventListener('focusout', () => {
+        setTimeout(() => {
+          if (pendingRender && !isEditingRow()) scheduleRender();
+        }, 0);
       });
 
       // Permitir confirmar con Enter dentro del input numérico de la fila
@@ -804,9 +933,11 @@
           'Reiniciar inventario',
           'Se reemplazarán los datos actuales por la lista inicial de ejemplo. ¿Deseas continuar?',
           'Reiniciar',
-          () => {
-            inventory = [...INITIAL_DEMO_ITEMS];
-            saveInventory();
+          async () => {
+            const data = await runMutation(() => api('POST', '/reset'));
+            if (!data) return;
+            lastSnapshot = '';
+            applyServerItems(data.items || []);
             searchQuery = '';
             searchInput.value = '';
             clearSearchBtn.classList.add('hidden');
@@ -816,9 +947,20 @@
         );
       });
 
+      // Sincronizar al volver a la pestaña o recuperar la conexión
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') refreshInventory();
+      });
+      window.addEventListener('online', refreshInventory);
+      window.addEventListener('focus', refreshInventory);
+
       // Inicialización
-      loadInventory();
+      setSyncStatus('connecting');
       renderList();
+      migrateLegacyData().finally(() => {
+        refreshInventory();
+        startPolling();
+      });
     })();
   </script>
 </body>
